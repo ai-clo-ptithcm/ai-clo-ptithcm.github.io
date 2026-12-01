@@ -16,6 +16,7 @@ import { validateExamSet } from "./utils/validator.js";
 import { applyExamCodeToExam, updateExamCodeInZipParts } from "./docx/examCodeWriter.js";
 import { exportAnswerExcel } from "./excel/excelExporter.js";
 import { formatExamDocument } from "./docx/docxFormatter.js";
+import { applyPageFooter } from "./docx/pageFooterWriter.js?v=12.6.62";
 
 function cloneNode(node) {
     return node && typeof node.cloneNode === "function" ? node.cloneNode(true) : node;
@@ -152,6 +153,8 @@ export async function analyzeExamSource(fileInput, expectedQuestionCount) {
 async function renderExamToBlob(exam, originalZip, parsedXmlDoc) {
     const xmlDocClone = parsedXmlDoc.cloneNode(true);
     const zipClone = originalZip.clone();
+    // JSZip.clone shares the files map; isolate each output package.
+    zipClone.files = Object.assign(Object.create(null), originalZip.files);
     const formattedNodes = formatExamDocument(assembleExamNodes(exam));
     updateDocumentBody(xmlDocClone, formattedNodes);
     writeRawDocument(zipClone, xmlDocClone);
@@ -159,6 +162,7 @@ async function renderExamToBlob(exam, originalZip, parsedXmlDoc) {
     if (!exam.bodyExamCodeUpdated && auxiliaryUpdate.replacements === 0) {
         throw new Error(`Mã đề ${exam.examCode}: không tìm thấy "Mã đề/Đề số/Code" trong phần thân, header hoặc footer của Word.`);
     }
+    await applyPageFooter(zipClone, exam.examCode);
     return await zipClone.generateAsync({
         type: "blob",
         mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
