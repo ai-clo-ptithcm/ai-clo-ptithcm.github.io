@@ -7,7 +7,7 @@ import { analyzeExamSource, processExamShuffling } from "./appShuffle.js?v=12.6.
 import { exportZip } from "./zip/zipExporter.js";
 import { renderAnalysisPreview, collectManualOverrides } from "./preview/examPreview.js";
 import { inferMetadataFromFile } from "./docx/metadataExtractor.js";
-import { exportBMForms } from "./export/bmFormsExporter.js?v=12.6.62";
+import { exportBMForms } from "./export/bmFormsExporter.js?v=12.6.63";
 
 const fileInput = document.getElementById("docxFile");
 const dropZone = document.getElementById("dropZone");
@@ -47,7 +47,8 @@ const bmFields = {
     preparedBy: document.getElementById("bmPreparedBy"),
     approvedBy: document.getElementById("bmApprovedBy"),
     signedDate: document.getElementById("bmSignedDate"),
-    cloDescriptions: document.getElementById("bmCloDescriptions")
+    cloDescriptions: document.getElementById("bmCloDescriptions"),
+    chapterMatrix: document.getElementById("bmChapterMatrix")
 };
 
 function log(message) {
