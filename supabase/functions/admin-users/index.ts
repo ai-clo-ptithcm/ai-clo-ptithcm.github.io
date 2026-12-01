@@ -74,7 +74,17 @@ function temporaryPassword(length = 12) {
 function newStudentPassword(fullName: string) {
   const last = fullName.trim().split(/\s+/).pop() || "SinhVien";
   const ascii = last.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g,"d").replace(/Đ/g,"D").replace(/[^a-zA-Z]/g,"").slice(0,24) || "SinhVien";
-  return ascii.charAt(0).toUpperCase() + ascii.slice(1).toLowerCase() + "@" + temporaryPassword(12);
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let suffix = "";
+  do {
+    suffix = "";
+    while (suffix.length < 3) {
+      const value = crypto.getRandomValues(new Uint8Array(1))[0];
+      if (value < 248) suffix += alphabet[value % alphabet.length];
+    }
+  } while (!/[0-9]/.test(suffix));
+  const prefix = ascii.charAt(0).toUpperCase() + (ascii.length === 1 ? ascii.toLowerCase() : ascii.slice(1).toLowerCase());
+  return prefix + "@" + suffix;
 }
 function publicError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error || "Lỗi không xác định");
