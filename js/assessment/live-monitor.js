@@ -163,24 +163,20 @@
         if (aa !== bb) return aa - bb;
         return new Date(b.started_at || 0) - new Date(a.started_at || 0);
       });
-      return `<div class="table-wrap aiclo-live-table-wrap"><table class="aiclo-live-table"><thead><tr><th>Sinh viên</th><th>Lần</th><th>Tiến độ</th><th>Câu hiện tại</th><th>Còn lại</th><th>Hoạt động cuối</th><th>Toàn màn hình</th><th>Rời màn hình</th><th>Trạng thái</th></tr></thead><tbody>${activeRows.map((row) => {
+      return `<div class="table-wrap aiclo-live-table-wrap"><table class="aiclo-live-table"><thead><tr><th>Sinh viên</th><th>Tiến độ</th><th>Còn lại</th><th>Giám sát</th><th>Trạng thái</th></tr></thead><tbody>${activeRows.map((row) => {
         const status = rowState(row);
         const answered = Number(row.answered_count || 0), total = Number(row.total_questions || 0);
         const pct = total ? Math.min(100, Math.round(answered * 100 / total)) : 0;
         const fullname = row.full_name || row.email || "Sinh viên";
         const identity = row.mssv || row.email || "";
         return `<tr data-aiclo-live-attempt="${escapeHtml(row.attempt_id)}" tabindex="0" role="button" aria-label="Xem phiên Live của ${escapeHtml(fullname)}">
-          <td><b>${escapeHtml(fullname)}</b><br><small>${escapeHtml(identity)}</small></td>
-          <td>${Number(row.attempt_number || 1)}</td>
-          <td><div class="aiclo-live-progress"><b>${answered}/${total || "—"}</b><span><i style="width:${pct}%"></i></span></div></td>
-          <td>${row.current_question_number ? `<b>Câu ${Number(row.current_question_number)}</b>` : "—"}</td>
-          <td class="aiclo-live-mono">${row.submitted_at ? "—" : fmtSeconds(row.remaining_seconds)}</td>
-          <td><small>${escapeHtml(activityText(row))}</small></td>
-          <td>${row.submitted_at ? "—" : row.fullscreen_active ? '<span class="badge green">⛶ Có</span>' : '<span class="badge">Không</span>'}</td>
-          <td><b>${Number(row.violations || 0)} lần</b><br><small>${escapeHtml(fmtAway(effectiveAwayMs(row)))}</small></td>
-          <td><span class="badge ${status.className}">${escapeHtml(status.label)}</span></td>
+          <td><b>${escapeHtml(fullname)}</b><small class="aiclo-live-subline">${escapeHtml(identity)} · Lần ${Number(row.attempt_number || 1)}</small></td>
+          <td><div class="aiclo-live-progress"><b>${answered}/${total || "—"}</b><span><i style="width:${pct}%"></i></span></div><small class="aiclo-live-subline">${row.current_question_number ? `Câu ${Number(row.current_question_number)}` : "—"}</small></td>
+          <td class="aiclo-live-mono">${row.submitted_at ? "—" : row.remaining_seconds == null ? '<span title="Không giới hạn">∞</span>' : fmtSeconds(row.remaining_seconds)}</td>
+          <td><b>${Number(row.violations || 0)} lần rời</b><small class="aiclo-live-subline">${escapeHtml(fmtAway(effectiveAwayMs(row)))}</small><small class="aiclo-live-subline">${row.submitted_at ? "—" : row.fullscreen_active ? "⛶ Toàn màn hình" : "Không toàn màn hình"}</small></td>
+          <td><span class="badge ${status.className}">${escapeHtml(status.label)}</span><small class="aiclo-live-subline">${escapeHtml(activityText(row))}</small></td>
         </tr>`;
-      }).join("") || '<tr><td colspan="9" class="empty">Chưa có sinh viên bắt đầu làm bài.</td></tr>'}</tbody></table></div>`;
+      }).join("") || '<tr><td colspan="5" class="empty">Chưa có sinh viên bắt đầu làm bài.</td></tr>'}</tbody></table></div>`;
     }
 
     function renderSnapshot(root, rows) {
@@ -188,6 +184,8 @@
       if (!body) return;
       lastRows = rows || [];
       const s = summaryCounts(lastRows);
+      const previousScroll = body.querySelector(".aiclo-live-table-wrap")?.scrollLeft || 0;
+      const focusedAttempt = document.activeElement?.dataset?.aicloLiveAttempt;
       body.innerHTML = `<div class="aiclo-live-summary">
         <div><small>Đang làm</small><b>${s.active}</b></div>
         <div><small>Đã nộp</small><b>${s.submitted}</b></div>
@@ -195,7 +193,10 @@
         <div><small>Mất kết nối / chưa có tín hiệu</small><b>${s.disconnected}</b></div>
       </div>${liveTableHtml(lastRows)}`;
 
+      const wrap = body.querySelector(".aiclo-live-table-wrap");
+      if (wrap) wrap.scrollLeft = previousScroll;
       qsa("[data-aiclo-live-attempt]", body).forEach((rowEl) => {
+        if (focusedAttempt && rowEl.dataset.aicloLiveAttempt === focusedAttempt) rowEl.focus({preventScroll:true});
         const open = () => {
           const row = lastRows.find((x) => String(x.attempt_id) === String(rowEl.dataset.aicloLiveAttempt));
           if (row) openAttemptLiveDetail(row);
@@ -217,6 +218,8 @@
         const html = `<div class="aiclo-live-detail">
           <div class="aiclo-live-detail-grid">
             <div><small>Trạng thái</small><b>${escapeHtml(status.label)}</b></div>
+            <div><small>Lần làm</small><b>${Number(row.attempt_number || 1)}</b></div>
+            <div><small>Hoạt động cuối</small><b>${escapeHtml(activityText(row))}</b></div>
             <div><small>Tiến độ</small><b>${Number(row.answered_count || 0)}/${Number(row.total_questions || 0)}</b></div>
             <div><small>Câu hiện tại</small><b>${row.current_question_number ? `Câu ${Number(row.current_question_number)}` : "—"}</b></div>
             <div><small>Còn lại</small><b>${row.submitted_at ? "—" : fmtSeconds(row.remaining_seconds)}</b></div>
@@ -352,6 +355,6 @@
       finally { if (button) { button.disabled = false; button.textContent = old || "Tải lịch sử Excel"; } }
     }
 
-    return Object.freeze({ attachDetailButton, openExamLive, stopRefresh, version: "12.6.37" });
+    return Object.freeze({ attachDetailButton, openExamLive, stopRefresh, version: "12.6.58" });
   };
 })();
