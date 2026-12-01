@@ -70,6 +70,12 @@ function temporaryPassword(length = 12) {
   return chars.join("");
 }
 
+// A recognizable name prefix without a publicly predictable password suffix.
+function newStudentPassword(fullName: string) {
+  const last = fullName.trim().split(/\s+/).pop() || "SinhVien";
+  const ascii = last.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g,"d").replace(/Đ/g,"D").replace(/[^a-zA-Z]/g,"").slice(0,24) || "SinhVien";
+  return ascii.charAt(0).toUpperCase() + ascii.slice(1).toLowerCase() + "@" + temporaryPassword(12);
+}
 function publicError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error || "Lỗi không xác định");
   if (/duplicate|already registered|already exists|unique/i.test(message)) {
@@ -253,17 +259,23 @@ export default {
             emailsInRequest.add(email);
             if (mssv) mssvInRequest.add(mssv);
 
-            const { data: sameEmail } = await ctx.supabaseAdmin
+            const { data: sameEmail, error: emailLookupError } = await ctx.supabaseAdmin
+              .from("profiles").select("id").ilike("email", email.replace(/[%_\\]/g,"\\            const { data: sameEmail } = await ctx.supabaseAdmin
               .from("profiles").select("id").eq("email", email).maybeSingle();
+            if (sameEmail)")).maybeSingle();
+            if (emailLookupError) throw emailLookupError;
             if (sameEmail) throw new Error("Email đã tồn tại; hệ thống đã bỏ qua, không ghi đè.");
 
             if (mssv) {
-              const { data: sameMssv } = await ctx.supabaseAdmin
+              const { data: sameMssv, error: mssvLookupError } = await ctx.supabaseAdmin
+                .from("profiles").select("id").ilike("mssv", mssv.replace(/[%_\\]/g,"\\              const { data: sameMssv } = await ctx.supabaseAdmin
                 .from("profiles").select("id").eq("mssv", mssv).maybeSingle();
+              if (sameMssv)")).maybeSingle();
+              if (mssvLookupError) throw mssvLookupError;
               if (sameMssv) throw new Error("MSSV đã tồn tại; hệ thống đã bỏ qua, không ghi đè.");
             }
 
-            const password = temporaryPassword();
+            const password = role === "student" ? newStudentPassword(full_name) : temporaryPassword();
             const { data: created, error: createError } = await ctx.supabaseAdmin.auth.admin.createUser({
               email,
               password,
