@@ -1,5 +1,5 @@
 /* =====================================================
-   bmFormsExporter.js v2.1
+   bmFormsExporter.js v2.2
    Xuất BM06 khung trống và BM08 theo mẫu PTIT.
    Phần thông tin/chữ ký dùng tab stop, không dùng bảng.
 ===================================================== */
@@ -163,7 +163,7 @@ function bm08Header(metadata, examCode) {
     const rightCenter = 7600;
     return [
         pRuns([{ tab: true }, { text: "HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG", size: 22 }, { tab: true }, { text: "Mẫu BM08", bold: true, size: 24 }], { tabs: [{ pos: leftCenter, val: "center" }, { pos: rightCenter, val: "center" }], line: 220 }),
-        pRuns([{ tab: true }, { text: "CƠ SỞ TẠI THÀNH PHỐ HỒ CHÍ MINH", size: 22 }, { tab: true }, { text: "ĐỀ THI KẾT THÚC HỌC PHẦN", bold: true, size: 28 }], { tabs: [{ pos: leftCenter, val: "center" }, { pos: rightCenter, val: "center" }], line: 240 }),
+        pRuns([{ tab: true }, { text: "ĐỀ THI KẾT THÚC HỌC PHẦN", bold: true, size: 28 }], { tabs: [{ pos: rightCenter, val: "center" }], line: 240 }),
         pRuns([{ tab: true }, { text: unitLabel("KHOA", metadata.faculty, "CƠ BẢN 2"), bold: true, size: 22 }], { tabs: [{ pos: leftCenter, val: "center" }] }),
         pRuns([{ tab: true }, { text: unitLabel("BỘ MÔN", metadata.department, "TOÁN"), bold: true, underline: true, size: 22 }], { tabs: [{ pos: leftCenter, val: "center" }], after: 80 }),
         p(`Mẫu đáp án/hướng dẫn chấm  - Đề ${examCode || ""}`, { align: "center", bold: true, size: 30, after: 80 })
