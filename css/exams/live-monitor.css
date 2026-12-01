@@ -36,18 +36,27 @@
 .aiclo-live-head-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding-top:2px;min-width:0}
 
 .aiclo-live-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;min-width:0;width:100%;max-width:100%}
-.aiclo-live-summary>div{display:grid;gap:4px;padding:14px 16px;border:1px solid var(--line);border-radius:13px;background:#fff;min-width:0}
-.aiclo-live-summary small{color:var(--muted);font-size:11px;font-weight:700;overflow-wrap:anywhere}.aiclo-live-summary b{font-size:26px;line-height:1.1}
+.aiclo-live-summary>div{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:#fff;min-width:0}
+.aiclo-live-summary small{color:var(--muted);font-size:11px;font-weight:700;overflow-wrap:anywhere}.aiclo-live-summary b{font-size:22px;line-height:1.1}
 .aiclo-live-summary .warning{border-color:#efc2ca;background:#fff6f7}.aiclo-live-summary .warning b{color:#b52037}
 
 /* Keep wide monitoring data scrollable inside its own card; never widen the whole app page. */
 .aiclo-live-table-wrap{display:block;background:#fff;border:1px solid var(--line);border-radius:14px;overflow-x:auto;overflow-y:hidden;min-width:0!important;width:100%!important;max-width:100%!important;-webkit-overflow-scrolling:touch}
-.aiclo-live-table{width:100%;min-width:1120px;border-collapse:collapse}
+.assessment-live-page .aiclo-live-table{width:100%;min-width:590px;table-layout:fixed;border-collapse:collapse}
+.assessment-live-page .aiclo-live-table th:nth-child(1){width:28%}
+.assessment-live-page .aiclo-live-table th:nth-child(2){width:18%}
+.assessment-live-page .aiclo-live-table th:nth-child(3){width:12%}
+.assessment-live-page .aiclo-live-table th:nth-child(4){width:22%}
+.assessment-live-page .aiclo-live-table th:nth-child(5){width:20%}
+.assessment-live-page .aiclo-live-table td{overflow-wrap:anywhere;font-size:13px}
+.assessment-live-page .aiclo-live-table .badge{white-space:normal;max-width:100%;font-size:11px;line-height:1.25;padding:3px 6px}
+.aiclo-live-subline{display:block;margin-top:3px;font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+
 .aiclo-live-table th{position:sticky;top:0;z-index:1;background:#f7f8fa;font-size:11px;color:#596273;text-align:left}
-.aiclo-live-table th,.aiclo-live-table td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.aiclo-live-table th,.aiclo-live-table td{padding:8px 7px;border-bottom:1px solid var(--line);vertical-align:middle}
 .aiclo-live-table tbody tr{cursor:pointer}.aiclo-live-table tbody tr:hover{background:#fff8f9}
 .aiclo-live-table small{color:var(--muted)}.aiclo-live-mono{font-variant-numeric:tabular-nums;font-weight:850}
-.aiclo-live-progress{display:grid;gap:5px;min-width:92px}.aiclo-live-progress>span{height:6px;overflow:hidden;border-radius:99px;background:#e8ebef}.aiclo-live-progress i{display:block;height:100%;background:#2b9a68;border-radius:99px}
+.aiclo-live-progress{display:grid;gap:4px;min-width:0;max-width:100px}.aiclo-live-progress>span{height:6px;overflow:hidden;border-radius:99px;background:#e8ebef}.aiclo-live-progress i{display:block;height:100%;background:#2b9a68;border-radius:99px}
 .badge.yellow{background:#fff4d8;color:#8a5b00;border-color:#ead296}
 
 .aiclo-live-detail{display:grid;gap:16px}.aiclo-live-detail h4{margin:2px 0 0}
@@ -67,7 +76,7 @@
   .assessment-detail-v122.has-live-entry>.subpage-head>div>.assessment-detail-title-row{align-items:flex-start!important;flex-direction:column!important}
   .aiclo-live-entry{align-self:stretch;justify-content:center;width:100%}
   .aiclo-live-page-head{grid-template-columns:1fr}.aiclo-live-head-actions{justify-content:flex-start}.aiclo-live-head-actions button{width:100%}
-  .aiclo-live-table{min-width:980px}
+  .assessment-live-page .aiclo-live-table{min-width:560px}
 }
 @media(max-width:520px){
   .aiclo-live-summary,.aiclo-live-detail-grid{grid-template-columns:1fr}
