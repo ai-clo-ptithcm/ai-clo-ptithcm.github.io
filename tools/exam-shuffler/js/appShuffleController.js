@@ -3,11 +3,11 @@
    Exam Shuffler v2.11
 ===================================================== */
 
-import { analyzeExamSource, processExamShuffling } from "./appShuffle.js";
+import { analyzeExamSource, processExamShuffling } from "./appShuffle.js?v=12.6.62";
 import { exportZip } from "./zip/zipExporter.js";
 import { renderAnalysisPreview, collectManualOverrides } from "./preview/examPreview.js";
 import { inferMetadataFromFile } from "./docx/metadataExtractor.js";
-import { exportBMForms } from "./export/bmFormsExporter.js";
+import { exportBMForms } from "./export/bmFormsExporter.js?v=12.6.63";
 
 const fileInput = document.getElementById("docxFile");
 const dropZone = document.getElementById("dropZone");
@@ -47,7 +47,8 @@ const bmFields = {
     preparedBy: document.getElementById("bmPreparedBy"),
     approvedBy: document.getElementById("bmApprovedBy"),
     signedDate: document.getElementById("bmSignedDate"),
-    cloDescriptions: document.getElementById("bmCloDescriptions")
+    cloDescriptions: document.getElementById("bmCloDescriptions"),
+    chapterMatrix: document.getElementById("bmChapterMatrix")
 };
 
 function log(message) {
@@ -263,7 +264,7 @@ if (processBtn) {
                     ✅ Excel chuẩn 4 sheet: Đáp án, Đáp án ngang, Phân bố CLO, Đối chiếu đề.<br>
                     ✅ Phân bố CLO giữ kiểu liệt kê số câu theo từng mã đề; ${cloText}.<br>
                     ${docs.length ? "✅ Đã xuất BM06 và BM08 có đáp án/phân bố CLO theo từng mã đề.<br>" : ""}
-                    ✅ Mã đề body/header/footer và PAGE/NUMPAGES được giữ đúng.
+                    ✅ Mã đề được cập nhật; footer Đề xxx - Trang x/x dùng trường số trang tự động.
                 `;
             }
 

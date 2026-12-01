@@ -54,7 +54,7 @@
         <li>Phương án có thể gõ A/B/C/D trực tiếp hoặc dùng <b>Word Numbering</b>.</li>
         <li>Khi xuất, hệ thống tự chọn bố cục đáp án <b>1 dòng / 2 dòng / 4 dòng</b>; không dùng Table.</li>
         <li>Nội dung phương án được bỏ dấu hiệu đáp án; nhãn <b>A. B. C. D.</b> được in đậm.</li>
-        <li>Mã đề trong phần thân, Header hoặc Footer sẽ được cập nhật; PAGE/NUMPAGES được giữ nguyên.</li>
+        <li>Mã đề trong phần thân và header được cập nhật; footer tự động theo mẫu Đề xxx - Trang x/x (PAGE/NUMPAGES).</li>
       </ul>
     </div>
   </div>
@@ -79,7 +79,7 @@
 <section class="border rounded-xl p-4 bg-slate-50">
   <label class="flex items-center gap-3 cursor-pointer">
     <input id="includeBMForms" type="checkbox" class="w-4 h-4">
-    <span><b>Xuất kèm BM06 và BM08</b><br><small class="text-slate-500">Tùy chọn. Web sẽ đọc thông tin từ phần đầu file Word, sau đó bạn có thể sửa/bổ sung. BM06 giữ khung ma trận hiện có; BM08 được điền theo từng mã đề.</small></span>
+    <span><b>Xuất kèm BM06 và BM08</b><br><small class="text-slate-500">Tùy chọn. Web sẽ đọc thông tin từ phần đầu file Word, sau đó bạn có thể sửa/bổ sung. BM06 và BM08 dùng bố cục mới; có thể nhập ma trận theo chương, BM08 tự điền theo từng mã đề.</small></span>
   </label>
   <div id="bmMetadataPanel" class="hidden mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
     <label class="text-sm">Tên học phần<input id="bmSubject" class="mt-1 w-full border rounded-lg px-3 py-2"></label>
@@ -101,6 +101,10 @@
     <label class="text-sm md:col-span-3">Mô tả CLO cho BM08
       <textarea id="bmCloDescriptions" rows="4" class="mt-1 w-full border rounded-lg px-3 py-2" placeholder="CLO1 | Nêu được các khái niệm...&#10;CLO2 | Thực hiện các phép tính...&#10;CLO3 | Giải các bài toán..."></textarea>
       <small class="text-slate-500">Mỗi dòng: CLO | nội dung đánh giá. Nếu bỏ trống, biểu mẫu vẫn liệt kê CLO và câu liên quan.</small>
+    </label>
+    <label class="text-sm md:col-span-3">Ma trận theo chương cho BM06 (không bắt buộc)
+      <textarea id="bmChapterMatrix" rows="4" class="mt-1 w-full border rounded-lg px-3 py-2" placeholder="Tên chương | số câu CLO1 | số câu CLO2 | số câu CLO3"></textarea>
+      <small class="text-slate-500">Mỗi dòng nhập tên chương và ba số câu, phân cách bằng dấu |. Hệ thống kiểm tra tổng số câu theo từng CLO với đề thi, rồi tính số điểm và tỷ lệ. Nếu bỏ trống, BM06 có 5 dòng trống và hàng tổng tự tính.</small>
     </label>
     <div class="md:col-span-3 text-xs text-slate-500" id="bmAutoReadStatus">Chưa đọc thông tin từ đề.</div>
   </div>
@@ -124,6 +128,6 @@
 <footer data-public-footer></footer>
 </div>
 <script src="js/libs/jszip.min.js"></script>
-<script type="module" src="js/appShuffleController.js"></script>
+<script type="module" src="js/appShuffleController.js?v=12.6.63"></script>
 </body>
 </html>

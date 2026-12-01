@@ -1,7 +1,7 @@
 /* =====================================================
-   bmFormsExporter.js v2.1
-   Xuất BM06 khung trống và BM08 theo mẫu PTIT.
-   Phần thông tin/chữ ký dùng tab stop, không dùng bảng.
+   bmFormsExporter.js v2.3
+   Bố cục BM06/BM08 theo hai mẫu Word đã chỉnh tháng 12/2026.
+   Tiêu đề dùng bảng không viền; ma trận theo chương tùy chọn.
 ===================================================== */
 
 const esc = value => String(value ?? "")
@@ -10,8 +10,8 @@ const esc = value => String(value ?? "")
     .replace(/>/g, "&gt;")
     .replace(/\"/g, "&quot;");
 
-function run(text, { bold = false, italic = false, underline = false, size = 24 } = {}) {
-    return `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${bold ? "<w:b/><w:bCs/>" : ""}${italic ? "<w:i/><w:iCs/>" : ""}${underline ? '<w:u w:val="single"/>' : ""}</w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
+function run(text, { bold = false, italic = false, underline = false, size = 24, color = "" } = {}) {
+    return `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${color ? `<w:color w:val="${color}"/>` : ""}${bold ? "<w:b/><w:bCs/>" : ""}${italic ? "<w:i/><w:iCs/>" : ""}${underline ? '<w:u w:val="single"/>' : ""}</w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
 }
 
 const tabRun = () => "<w:r><w:tab/></w:r>";
@@ -27,8 +27,8 @@ function paragraph(content, { align = "left", before = 0, after = 0, line = 240,
 }
 
 function p(text, options = {}) {
-    const { bold = false, italic = false, underline = false, size = 24, ...paragraphOptions } = options;
-    const content = String(text ?? "").split("\n").map((part, index) => `${index ? breakRun() : ""}${run(part, { bold, italic, underline, size })}`).join("");
+    const { bold = false, italic = false, underline = false, size = 24, color = "", ...paragraphOptions } = options;
+    const content = String(text ?? "").split("\n").map((part, index) => `${index ? breakRun() : ""}${run(part, { bold, italic, underline, size, color })}`).join("");
     return paragraph(content, paragraphOptions);
 }
 
@@ -36,27 +36,27 @@ function pRuns(runs, options = {}) {
     return paragraph(runs.map(item => item.tab ? tabRun() : run(item.text, item)).join(""), options);
 }
 
-function cell(body, { bold = false, width = 1600, align = "center", span = 1, vMerge = "", size = 24 } = {}) {
+function cell(body, { bold = false, width = 1600, align = "center", span = 1, vMerge = "", size = 24, valign = "center", pad = 10 } = {}) {
     const content = String(body || "").startsWith("<w:p") ? body : p(body, { bold, align, size, line: 230 });
-    return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}${vMerge ? `<w:vMerge${vMerge === "restart" ? ' w:val="restart"' : ""}/>` : ""}<w:vAlign w:val="center"/><w:tcMar><w:top w:w="35" w:type="dxa"/><w:left w:w="45" w:type="dxa"/><w:bottom w:w="35" w:type="dxa"/><w:right w:w="45" w:type="dxa"/></w:tcMar></w:tcPr>${content}</w:tc>`;
+    return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}${vMerge ? `<w:vMerge${vMerge === "restart" ? ' w:val="restart"' : ""}/>` : ""}<w:vAlign w:val="${valign}"/><w:tcMar><w:top w:w="${pad}" w:type="dxa"/><w:left w:w="10" w:type="dxa"/><w:bottom w:w="${pad}" w:type="dxa"/><w:right w:w="10" w:type="dxa"/></w:tcMar></w:tcPr>${content}</w:tc>`;
 }
 
 function row(cells, { header = false, height = 0 } = {}) {
     return `<w:tr><w:trPr>${header ? "<w:tblHeader/>" : ""}<w:cantSplit/>${height ? `<w:trHeight w:val="${height}" w:hRule="atLeast"/>` : ""}</w:trPr>${cells.join("")}</w:tr>`;
 }
 
-function table(rows, widths) {
+function table(rows, widths, {borderless = false, indent = 0} = {}) {
     const total = widths.reduce((sum, width) => sum + width, 0);
     const borders = ["top", "left", "bottom", "right", "insideH", "insideV"]
-        .map(name => `<w:${name} w:val="single" w:sz="6" w:space="0" w:color="000000"/>`).join("");
-    return `<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/><w:tblBorders>${borders}</w:tblBorders></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>${rows.join("")}</w:tbl>`;
+        .map(name => borderless ? `<w:${name} w:val="none"/>` : `<w:${name} w:val="single" w:sz="6" w:space="0" w:color="000000"/>`).join("");
+    return `<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:jc w:val="center"/>${indent ? `<w:tblInd w:w="${indent}" w:type="dxa"/>` : ""}<w:tblBorders>${borders}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>${rows.join("")}</w:tbl>`;
 }
 
 function styles() {
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`;
 }
 
-async function makeDocx(body, { pageWidth = 11907, pageHeight = 16840, marginTop = 425, marginRight = 1134, marginBottom = 425, marginLeft = 1134 } = {}) {
+async function makeDocx(body, { pageWidth = 11907, pageHeight = 16840, marginTop = 709, marginRight = 1134, marginBottom = 425, marginLeft = 1134 } = {}) {
     if (typeof JSZip === "undefined") throw new Error("Không tải được JSZip để tạo BM06/BM08.");
     const zip = new JSZip();
     const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="${pageWidth}" w:h="${pageHeight}"/><w:pgMar w:top="${marginTop}" w:right="${marginRight}" w:bottom="${marginBottom}" w:left="${marginLeft}" w:header="360" w:footer="360"/></w:sectPr></w:body></w:document>`;
@@ -105,14 +105,16 @@ function parseCloDescriptions(value) {
 }
 
 function bm06Header(metadata, examCode) {
-    const leftCenter = 2300;
-    const rightCenter = 7900;
+    const widths = [3794, 5509];
+    const pair = (a,b) => row([cell(a,{width:widths[0],pad:0}),cell(b,{width:widths[1],pad:0})]);
     return [
-        pRuns([{ tab: true }, { text: unitLabel("KHOA", metadata.faculty, "CƠ BẢN 2"), size: 24 }, { tab: true }, { text: "Biểu mẫu BM06", bold: true, size: 24 }], { tabs: [{ pos: leftCenter, val: "center" }, { pos: rightCenter, val: "center" }], line: 240 }),
-        pRuns([{ tab: true }, { text: unitLabel("BỘ MÔN", metadata.department, "TOÁN"), bold: true, underline: true, size: 24 }, { tab: true }, { text: "CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM", bold: true, size: 24 }], { tabs: [{ pos: leftCenter, val: "center" }, { pos: rightCenter, val: "center" }], line: 240 }),
-        pRuns([{ tab: true }, { text: "Độc lập - Tự do - Hạnh phúc", bold: true, underline: true, size: 24 }], { tabs: [{ pos: rightCenter, val: "center" }], line: 240 }),
-        pRuns([{ tab: true }, { text: dateWords(metadata.signedDate, "TPHCM"), italic: true, size: 24 }], { tabs: [{ pos: rightCenter, val: "center" }], before: 120, after: 180 }),
-        p(`MA TRẬN ĐỀ THI – ĐỀ ${examCode || ""}`, { align: "center", bold: true, size: 30, after: 100 })
+        p("Biểu mẫu BM06", {align:"right", bold:true, italic:true, color:"4472C4", size:24}),
+        table([
+            pair(p(unitLabel("KHOA",metadata.faculty,"CƠ BẢN 2"),{align:"center"}),p("CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM",{align:"center",bold:true,size:23})),
+            pair(p(unitLabel("BỘ MÔN",metadata.department,"TOÁN"),{align:"center",bold:true}),p("Độc lập - Tự do - Hạnh phúc",{align:"center",bold:true})),
+            pair(p(""),p(dateWords(metadata.signedDate,"TPHCM"),{align:"right",italic:true}))
+        ], widths,{borderless:true}),
+        p(`MA TRẬN ĐỀ THI – ĐỀ ${examCode || ""}`,{align:"center",bold:true,size:30,after:100})
     ].join("");
 }
 
@@ -127,8 +129,23 @@ function bm06Info(metadata) {
     ].join("");
 }
 
+function parseChapterMatrix(value,cloTotals,total,supported){
+    const lines=String(value||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    if(!lines.length)return [];
+    if(!supported)throw Error("BM06 theo chương yêu cầu toàn bộ câu hỏi thuộc CLO1, CLO2 hoặc CLO3.");
+    if(lines.length>50)throw Error("BM06 hỗ trợ tối đa 50 dòng chương.");
+    const rows=lines.map((line,i)=>{
+        const parts=line.split("|").map(x=>x.trim());
+        if(parts.length!==4||!parts[0]||parts.slice(1).some(x=>!/^\d+$/.test(x)||Number(x)>total))throw Error("BM06 dòng "+(i+1)+": nhập Tên chương | số câu CLO1 | số câu CLO2 | số câu CLO3.");
+        return {name:parts[0],counts:parts.slice(1).map(Number)};
+    });
+    const sums=[0,1,2].map(i=>rows.reduce((a,r)=>a+r.counts[i],0));
+    if(sums.some((v,i)=>v!==cloTotals[i]))throw Error("BM06: tổng số câu CLO theo chương ("+sums.join(" / ")+") chưa khớp đề ("+cloTotals.join(" / ")+").");
+    return rows;
+}
+
 function buildBM06Body(firstExam, metadata = {}) {
-    const widths = [2500, 1600, 1600, 1600, 1600, 1780];
+    const widths = [2420, 1290, 1415, 1417, 1418, 1343];
     const rows = [
         row([
             cell("Tên chương/\nbài/chủ đề", { width: widths[0], bold: true, vMerge: "restart" }),
@@ -146,8 +163,18 @@ function buildBM06Body(firstExam, metadata = {}) {
         ], { header: true }),
         row(["(1)", "(4)", "(2)", "(3)", "(6)", "(6)"].map((text, index) => cell(text, { width: widths[index] })), { header: true })
     ];
-    for (let index = 0; index < 6; index++) rows.push(row(widths.map(width => cell("", { width })), { height: 620 }));
-    rows.push(row([cell("TỔNG CỘNG:", { width: widths[0], bold: true }), ...widths.slice(1).map(width => cell("", { width }))], { height: 520 }));
+    const questions=firstExam?.questions||[], total=questions.length;
+    const cloTotals=[1,2,3].map(i=>questions.filter(q=>normClo(q.clo)==="CLO"+i).length);
+    const supported=total>0&&cloTotals.reduce((a,b)=>a+b,0)===total;
+    const matrix=parseChapterMatrix(metadata.chapterMatrix,cloTotals,total,supported);
+    const metric=n=>total? n+" câu\n"+Number((n*10/total).toFixed(4)).toLocaleString("vi-VN",{minimumFractionDigits: n*10/total===10?0:1,maximumFractionDigits:4})+" điểm\n"+(n*100/total).toLocaleString("vi-VN",{minimumFractionDigits:n===total?0:1,maximumFractionDigits:2})+"%":"";
+    if(matrix.length){
+        for(const m of matrix){
+            const sum=m.counts.reduce((a,b)=>a+b,0);
+            rows.push(row([cell(m.name,{width:widths[0]}),... [sum,...m.counts,sum].map((n,i)=>cell(metric(n),{width:widths[i+1]}))],{height:700}));
+        }
+    }else for(let index=0;index<5;index++)rows.push(row(widths.map(width=>cell("",{width})),{height:700}));
+    rows.push(row([cell("TỔNG CỘNG:",{width:widths[0],bold:true}),... [total,...cloTotals,total].map((n,i)=>cell(supported?metric(n):"",{width:widths[i+1]}))],{height:700}));
     const signatureCenter = 7900;
     return [
         bm06Header(metadata, firstExam?.examCode || ""),
@@ -159,14 +186,18 @@ function buildBM06Body(firstExam, metadata = {}) {
 }
 
 function bm08Header(metadata, examCode) {
-    const leftCenter = 2600;
-    const rightCenter = 7600;
+    const widths=[5813,4252];
+    const left=[
+        p("HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG",{align:"center",size:22,line:220}),
+        p(unitLabel("KHOA",metadata.faculty,"CƠ BẢN 2"),{align:"center",bold:true,size:22,line:220}),
+        p(unitLabel("BỘ MÔN",metadata.department,"TOÁN"),{align:"center",bold:true,underline:true,size:22,line:220})
+    ].join("");
     return [
-        pRuns([{ tab: true }, { text: "HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG", size: 22 }, { tab: true }, { text: "Mẫu BM08", bold: true, size: 24 }], { tabs: [{ pos: leftCenter, val: "center" }, { pos: rightCenter, val: "center" }], line: 220 }),
-        pRuns([{ tab: true }, { text: "CƠ SỞ TẠI THÀNH PHỐ HỒ CHÍ MINH", size: 22 }, { tab: true }, { text: "ĐỀ THI KẾT THÚC HỌC PHẦN", bold: true, size: 28 }], { tabs: [{ pos: leftCenter, val: "center" }, { pos: rightCenter, val: "center" }], line: 240 }),
-        pRuns([{ tab: true }, { text: unitLabel("KHOA", metadata.faculty, "CƠ BẢN 2"), bold: true, size: 22 }], { tabs: [{ pos: leftCenter, val: "center" }] }),
-        pRuns([{ tab: true }, { text: unitLabel("BỘ MÔN", metadata.department, "TOÁN"), bold: true, underline: true, size: 22 }], { tabs: [{ pos: leftCenter, val: "center" }], after: 80 }),
-        p(`Mẫu đáp án/hướng dẫn chấm  - Đề ${examCode || ""}`, { align: "center", bold: true, size: 30, after: 80 })
+        table([
+            row([cell("",{width:widths[0],pad:0}),cell(p("Mẫu BM08",{align:"right",bold:true,size:24,line:220}),{width:widths[1],pad:0})]),
+            row([cell(left,{width:widths[0],valign:"top",pad:0}),cell(p("ĐỀ THI KẾT THÚC HỌC PHẦN",{align:"center",bold:true,size:28,line:240}),{width:widths[1],valign:"top",pad:0})])
+        ],widths,{borderless:true,indent:-176}),
+        p(`Mẫu đáp án/hướng dẫn chấm - Đề ${examCode || ""}`,{align:"center",bold:true,size:30,before:80,after:80})
     ].join("");
 }
 
@@ -189,7 +220,7 @@ function buildBM08Body(exam, metadata = {}) {
         bm08Header(metadata, exam?.examCode || ""),
         bm08Info(metadata),
         p("1. Đáp án & Thang điểm", { bold: true, keepNext: true }),
-        p(`Đề gồm ${questions.length} câu, mỗi câu ${decimal(point)} điểm.`, { keepNext: true })
+        p(`Đề gồm ${questions.length} câu, mỗi câu ${Number(point.toFixed(6))} điểm.`, { keepNext: true })
     ];
 
     for (let start = 0; start < questions.length; start += 15) {
@@ -204,7 +235,7 @@ function buildBM08Body(exam, metadata = {}) {
     }
 
     output.push(p("2. Phiếu chấm theo CLO", { bold: true, before: 40, after: 20, keepNext: true }));
-    const cloWidths = [800, 3000, 1850, 1050, 950, 1050, 950];
+    const cloWidths = [760, 2740, 1900, 1050, 950, 1050, 1180];
     const cloValues = [...new Set(questions.map(question => normClo(question.clo)).filter(Boolean))]
         .sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
     const cloRows = [row([
@@ -222,12 +253,12 @@ function buildBM08Body(exam, metadata = {}) {
         cloRows.push(row([
             cell(clo, { width: cloWidths[0] }),
             cell(descriptions[clo] || "", { width: cloWidths[1] }),
-            cell(numbers.map(number => `Câu ${number}`).join(", "), { width: cloWidths[2] }),
+            cell(numbers.join(", "), { width: cloWidths[2] }),
             cell(`${decimal(numbers.length * 100 / total, 0)}%`, { width: cloWidths[3] }),
             cell(decimal(numbers.length * point, 1), { width: cloWidths[4] }),
             cell("…", { width: cloWidths[5] }),
             cell("…", { width: cloWidths[6] })
-        ], { height: 520 }));
+        ], { height: 480 }));
     }
     output.push(table(cloRows, cloWidths));
     output.push(p("Tổng điểm: …/10", { align: "center", bold: true, after: 40 }));
