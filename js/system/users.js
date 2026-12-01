@@ -36,14 +36,35 @@ function createPage(c,onBack){
   syncRole();
   form.addEventListener('input',syncDraft);
   roleSelect.onchange=syncRole;
-  form.onsubmit=async e=>{e.preventDefault();let b=$('#inlineCreateUser'),v=Object.fromEntries(new FormData(e.target));b.disabled=true;b.textContent='Đang tạo…';try{showAccountResults(await createAccounts([{full_name:v.full_name.trim(),email:v.email.trim(),role:v.role,mssv:v.mssv.trim()||null}]));writeUserPageState({page:'create',tab:'single',draft:{}})}catch(x){err(x);b.disabled=false;b.textContent='Tạo tài khoản'}};
+  form.onsubmit=async e=>{
+   e.preventDefault();const b=$('#inlineCreateUser');if(!b||b.disabled)return;
+   const v=Object.fromEntries(new FormData(form));
+   b.disabled=true;b.setAttribute('aria-busy','true');b.textContent='Đang tạo…';
+   try{
+    const result=await createAccounts([{full_name:v.full_name.trim(),email:v.email.trim(),role:v.role,mssv:v.mssv.trim()||null}]);
+    if(result.results?.some(x=>x.success)){form.reset();syncRole();writeUserPageState({page:'create',tab:'single',draft:{}});}
+    showAccountResults(result);
+   }catch(x){err(x)}
+   finally{b.removeAttribute('aria-busy');b.disabled=false;b.textContent='Tạo tài khoản';}
+  };
  };
  const csv=()=>{
   activate('csv');writeUserPageState({page:'create',tab:'csv'});
   $('#userCreateBody').innerHTML=`<form id="inlineCsvUsers" class="form-grid user-inline-form"><div class="csv-guide wide"><b>Danh sách sinh viên PTIT hoặc file tự tạo</b><span>Nhận Excel (.xlsx, .xls), CSV, TSV. Tự tìm dòng tiêu đề, ghép Họ lót + Tên. Cần MSSV, họ tên và email; mặc định vai trò sinh viên nếu không có cột role. Tối đa 100 tài khoản mỗi lần. Tài khoản đã tồn tại không bị thay đổi.</span></div><label class="field wide">Chọn file<input id="inlineCsvFile" type="file" accept=".xlsx,.xls,.csv,.tsv" required></label><div id="inlineCsvPreview" class="wide"></div><div class="form-actions"><button class="primary" id="inlineCsvSubmit">Tạo các tài khoản</button></div></form>`;
   let parsed=[],token=0;const submit=$('#inlineCsvSubmit');submit.disabled=true;
   $('#inlineCsvFile').onchange=async e=>{const t=++token;parsed=[];submit.disabled=true;$('#inlineCsvPreview').textContent='Đang đọc file…';try{const result=await window.AICLO_ROSTER.read(e.target.files[0]);if(t!==token)return;if(result.rows.length>100)throw new Error('File có quá 100 tài khoản hợp lệ; vui lòng chia thành các đợt.');parsed=result.rows;$('#inlineCsvPreview').innerHTML=window.AICLO_ROSTER.preview(result,esc);submit.disabled=!parsed.length;}catch(x){if(t!==token)return;$('#inlineCsvPreview').textContent=x.message;err(x)}};
-  $('#inlineCsvUsers').onsubmit=async e=>{e.preventDefault();if(!parsed.length)return toast('Chưa có dữ liệu hợp lệ',true);let b=$('#inlineCsvSubmit');b.disabled=true;b.textContent='Đang tạo…';try{if(parsed.some(x=>x.role!=='student')&&!await confirmAction('Xác nhận vai trò','File chứa tài khoản không phải sinh viên. Bạn có chắc muốn tạo các vai trò này?',{confirmLabel:'Tiếp tục'})){b.disabled=false;b.textContent='Tạo các tài khoản';return;}showAccountResults(await createAccounts(parsed))}catch(x){err(x);b.disabled=false;b.textContent='Tạo các tài khoản'}};
+  $('#inlineCsvUsers').onsubmit=async e=>{
+   e.preventDefault();const b=$('#inlineCsvSubmit'),file=$('#inlineCsvFile');
+   if(!b||b.disabled||!parsed.length)return;
+   b.disabled=true;file.disabled=true;b.setAttribute('aria-busy','true');b.textContent='Đang tạo…';
+   try{
+    if(parsed.some(x=>x.role!=='student')&&!await confirmAction('Xác nhận vai trò','File chứa tài khoản không phải sinh viên. Bạn có chắc muốn tạo các vai trò này?',{confirmLabel:'Tiếp tục'}))return;
+    const result=await createAccounts(parsed);
+    if(result.results?.some(x=>x.success)){parsed=[];file.value='';const preview=$('#inlineCsvPreview');if(preview)preview.textContent='Đã xử lý danh sách. Chọn file mới để tiếp tục.';}
+    showAccountResults(result);
+   }catch(x){err(x)}
+   finally{b.removeAttribute('aria-busy');b.disabled=!parsed.length;b.textContent='Tạo các tài khoản';file.disabled=false;}
+  };
  };
  $('[data-create-tab="single"]',c).onclick=single;
  $('[data-create-tab="csv"]',c).onclick=csv;

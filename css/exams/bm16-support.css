@@ -1,0 +1,41 @@
+/* BM16 assistant — scoped styles for an independent, responsive review window. */
+dialog.aiclo-bm16-dialog{box-sizing:border-box;width:min(96vw,1360px);max-width:96vw;height:min(92vh,940px);max-height:92vh;margin:auto;padding:20px;border:1px solid #d4dbe4;border-radius:14px;background:#fff;color:#172234;box-shadow:0 18px 70px #0f172a44;overflow:auto}
+dialog.aiclo-bm16-dialog::backdrop{background:rgba(15,23,42,.52)}
+.aiclo-bm16-dialog .bm16-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px}
+.aiclo-bm16-dialog .bm16-head h3{margin:0 0 5px;font-size:21px}
+.aiclo-bm16-dialog .bm16-head p{margin:0;color:#526172;font-size:13px}
+.aiclo-bm16-dialog .bm16-config{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.aiclo-bm16-dialog .bm16-config .field{min-width:185px;flex:1 1 220px}
+.aiclo-bm16-dialog .bm16-config .field[hidden]{display:none!important}
+.aiclo-bm16-dialog .bm16-warning{border-left:4px solid #b45309;background:#fff7e6;padding:9px 12px;color:#79410b;margin:8px 0;font-size:13px}
+.aiclo-bm16-dialog .bm16-stats{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 9px}
+.aiclo-bm16-dialog .bm16-stats span{background:#f1f5f9;border-radius:7px;padding:7px 10px;font-size:12px}
+.aiclo-bm16-dialog .bm16-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.aiclo-bm16-dialog .bm16-filter input{flex:1;min-width:150px}
+.aiclo-bm16-dialog .bm16-filter select{width:auto;max-width:100%}
+.aiclo-bm16-dialog .bm16-table-wrap{max-height:49vh;overflow:auto;position:relative;border:1px solid #dce3ec;border-radius:9px}
+.aiclo-bm16-dialog .bm16-table{width:100%;min-width:970px;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12px}
+.aiclo-bm16-dialog .bm16-table th,.aiclo-bm16-dialog .bm16-table td{box-sizing:border-box;padding:7px 6px;border-bottom:1px solid #e6ebf1;vertical-align:middle;overflow-wrap:anywhere}
+.aiclo-bm16-dialog .bm16-table th{position:sticky;top:0;z-index:3;background:#edf2f7;text-align:left}
+.aiclo-bm16-dialog .bm16-table th:nth-child(1){width:44px}
+.aiclo-bm16-dialog .bm16-table th:nth-child(2){width:108px}
+.aiclo-bm16-dialog .bm16-table th:nth-child(3){width:182px}
+.aiclo-bm16-dialog .bm16-table th:nth-child(4){width:125px}
+.aiclo-bm16-dialog .bm16-table th:nth-child(n+5):nth-child(-n+8){width:71px;text-align:center}
+.aiclo-bm16-dialog .bm16-table th:nth-child(9){width:auto}
+.aiclo-bm16-dialog .bm16-table td{background:#fff}
+.aiclo-bm16-dialog .bm16-table tr.bm16-zero td{background:#fff1f2}
+.aiclo-bm16-dialog .bm16-table td:nth-child(-n+3){position:sticky;z-index:1}
+.aiclo-bm16-dialog .bm16-table th:nth-child(-n+3){z-index:4}
+.aiclo-bm16-dialog .bm16-table th:nth-child(1),.aiclo-bm16-dialog .bm16-table td:nth-child(1){left:0}
+.aiclo-bm16-dialog .bm16-table th:nth-child(2),.aiclo-bm16-dialog .bm16-table td:nth-child(2){left:44px}
+.aiclo-bm16-dialog .bm16-table th:nth-child(3),.aiclo-bm16-dialog .bm16-table td:nth-child(3){left:152px}
+.aiclo-bm16-dialog .bm16-table td small{display:block;color:#9a3412;margin-top:3px}
+.aiclo-bm16-dialog .bm16-table input,.aiclo-bm16-dialog .bm16-table textarea{box-sizing:border-box;width:100%;min-width:0;padding:5px;border:1px solid #cbd5e1;border-radius:5px;font:inherit;background:#fff}
+.aiclo-bm16-dialog .bm16-table input{text-align:center}
+.aiclo-bm16-dialog .bm16-table textarea{resize:vertical}
+.aiclo-bm16-dialog .bm16-footer{position:sticky;bottom:-20px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #e2e8f0;background:white;padding:12px 0;margin-top:12px}
+.aiclo-bm16-dialog .bm16-footer label{display:flex;gap:8px;align-items:center;font-size:13px}
+.aiclo-bm16-dialog .bm16-footer input[type=checkbox]{width:auto;min-width:0}
+.bm16-entry{white-space:nowrap}
+@media(max-width:650px){dialog.aiclo-bm16-dialog{padding:12px}.aiclo-bm16-dialog .bm16-table th:nth-child(3),.aiclo-bm16-dialog .bm16-table td:nth-child(3){position:static}.aiclo-bm16-dialog .bm16-footer{bottom:-12px}.aiclo-bm16-dialog .bm16-footer button{width:100%}.aiclo-bm16-dialog .bm16-config{gap:8px}}

@@ -223,7 +223,7 @@
       function attemptTableHtml(exam, rows, clos, mode = "date") {
         const sorted = attemptSort(rows, mode), cloHeads = (clos || []).map((c) => `<th>${escapeHtml(c.code)}</th>`).join("");
         const colspan = 7 + (clos || []).length, admin = isAdmin();
-        return `<div class="toolbar assessment-attempt-toolbar"><span class="hint">${rows.length} lượt làm · ${rows.filter((x) => x.submitted_at).length} đã nộp${admin ? " · Admin có thể xóa lượt làm" : ""}</span><div class="assessment-attempt-tools"><label class="field compact-field">Sắp xếp<select id="v122AttemptSort"><option value="date" ${mode === "date" ? "selected" : ""}>Mới nhất</option><option value="name" ${mode === "name" ? "selected" : ""}>Tên sinh viên</option><option value="score" ${mode === "score" ? "selected" : ""}>Điểm cao</option></select></label><details class="assessment-export-dropdown"><summary class="secondary">Tải kết quả Excel ▾</summary><div class="assessment-export-menu"><button type="button" data-v1234-export="highest">Điểm cao nhất</button><button type="button" data-v1234-export="all">Tất cả lần làm</button><button type="button" data-v1234-export="average">Điểm trung bình</button></div></details></div></div><div class="table-wrap"><table class="assessment-attempt-table"><thead><tr><th>STT</th><th>Sinh viên</th><th>Lần</th><th>Thời gian</th><th>Điểm tổng</th>${cloHeads}<th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${sorted.map((a, i) => `<tr><td>${i + 1}</td><td><b>${escapeHtml(attemptStudentName(a))}</b><br><small>${escapeHtml(a.profiles?.mssv || a.profiles?.email || "")}</small></td><td>${a.attempt_number || 1}</td><td class="attempt-time-cell"><small><b>Bắt đầu:</b> ${formatDateTime(a.started_at)}</small><small><b>Nộp:</b> ${a.submitted_at ? formatDateTime(a.submitted_at) : "—"}</small></td><td>${a.submitted_at && a.score != null ? `<b>${scaleExamScore(a.score, exam).toFixed(2)}</b>` : "—"}</td>${(clos || []).map((c) => { const v=cloScore(a,c.code), shown=v==null?null:scaleExamScore(v,exam); return `<td>${shown == null ? "—" : `<b class="${shown < passThreshold(exam) ? "score-below" : ""}">${shown.toFixed(2)}</b>`}</td>`; }).join("")}<td><span class="badge ${a.submitted_at ? "green" : ""}">${a.submitted_at ? "Đã nộp" : "Đang làm"}</span></td><td class="row-actions">${a.submitted_at ? `<button type="button" class="secondary compact" data-v122-view-attempt="${a.id}">Xem bài</button>` : '<button type="button" class="secondary compact" disabled>Đang làm</button>'}${admin ? `<button type="button" class="danger compact" data-v122-delete-attempt="${a.id}">Xóa lượt</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="${colspan}" class="empty">Chưa có lượt làm.</td></tr>`}</tbody></table></div>`;
+        return `<div class="toolbar assessment-attempt-toolbar"><span class="hint">${rows.length} lượt làm · ${rows.filter((x) => x.submitted_at).length} đã nộp${admin ? " · Admin có thể xóa lượt làm" : ""}</span><div class="assessment-attempt-tools"><label class="field compact-field">Sắp xếp<select id="v122AttemptSort"><option value="date" ${mode === "date" ? "selected" : ""}>Mới nhất</option><option value="name" ${mode === "name" ? "selected" : ""}>Tên sinh viên</option><option value="score" ${mode === "score" ? "selected" : ""}>Điểm cao</option></select></label><details class="assessment-export-dropdown"><summary class="secondary">Tải kết quả Excel ▾</summary><div class="assessment-export-menu"><button type="button" data-v1234-export="highest">Điểm cao nhất</button><button type="button" data-v1234-export="all">Tất cả lần làm</button><button type="button" data-v1234-export="average">Điểm trung bình</button></div></details><button type="button" id="v122Bm16Support" class="secondary bm16-entry">Hỗ trợ xuất BM16</button></div></div><div class="table-wrap"><table class="assessment-attempt-table"><thead><tr><th>STT</th><th>Sinh viên</th><th>Lần</th><th>Thời gian</th><th>Điểm tổng</th>${cloHeads}<th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${sorted.map((a, i) => `<tr><td>${i + 1}</td><td><b>${escapeHtml(attemptStudentName(a))}</b><br><small>${escapeHtml(a.profiles?.mssv || a.profiles?.email || "")}</small></td><td>${a.attempt_number || 1}</td><td class="attempt-time-cell"><small><b>Bắt đầu:</b> ${formatDateTime(a.started_at)}</small><small><b>Nộp:</b> ${a.submitted_at ? formatDateTime(a.submitted_at) : "—"}</small></td><td>${a.submitted_at && a.score != null ? `<b>${scaleExamScore(a.score, exam).toFixed(2)}</b>` : "—"}</td>${(clos || []).map((c) => { const v=cloScore(a,c.code), shown=v==null?null:scaleExamScore(v,exam); return `<td>${shown == null ? "—" : `<b class="${shown < passThreshold(exam) ? "score-below" : ""}">${shown.toFixed(2)}</b>`}</td>`; }).join("")}<td><span class="badge ${a.submitted_at ? "green" : ""}">${a.submitted_at ? "Đã nộp" : "Đang làm"}</span></td><td class="row-actions">${a.submitted_at ? `<button type="button" class="secondary compact" data-v122-view-attempt="${a.id}">Xem bài</button>` : '<button type="button" class="secondary compact" disabled>Đang làm</button>'}${admin ? `<button type="button" class="danger compact" data-v122-delete-attempt="${a.id}">Xóa lượt</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="${colspan}" class="empty">Chưa có lượt làm.</td></tr>`}</tbody></table></div>`;
       }
       function exportRowsByMode(rows, clos, mode) {
         const submitted = rows.filter((x) => x.submitted_at);
@@ -411,6 +411,31 @@
         qsa("[data-v1234-export]", box).forEach((b) => {
           b.onclick = () => exportAttemptExcel(exam, attempts, clos, b.dataset.v1234Export, b);
         });
+        const bm16 = qs("#v122Bm16Support", box);
+        if (bm16) bm16.onclick = () => {
+          if (!window.AICLO_BM16?.open) return showError(new Error("Chưa tải được mô-đun hỗ trợ BM16. Hãy tải lại trang."));
+          window.AICLO_BM16.open({
+            exam, notify, showError,
+            load: async () => {
+              const {data: freshExam,error} = await db.from("exams").select("*").eq("id",exam.id).single();
+              if(error)throw error;
+              if(freshExam.subject_id!==exam.subject_id)throw new Error("Học phần của bài đã thay đổi. Hãy mở lại bài kiểm tra.");
+              const [members,raw] = await Promise.all([
+                fetchAllPages(() => db.from("subject_members").select("user_id,role").eq("subject_id",freshExam.subject_id).eq("role","student").order("user_id")),
+                loadExamAttempts(freshExam.id)
+              ]);
+              const ids=[...new Set(members.map(x=>x.user_id).filter(Boolean))],profiles=[];
+              for(let i=0;i<ids.length;i+=100){
+                const {data,error:pe}=await db.from("profiles").select("id,full_name,mssv").in("id",ids.slice(i,i+100));
+                if(pe)throw pe;profiles.push(...(data||[]));
+              }
+              if(profiles.length!==ids.length)throw new Error("Không đọc đủ danh sách sinh viên. Không tự điền điểm khi dữ liệu chưa đầy đủ.");
+              if(!profiles.length)throw new Error("Học phần chưa có danh sách sinh viên hoặc không có quyền đọc.");
+              const bundle=await loadAttemptCloBundle(freshExam,raw);
+              return {exam:freshExam,profiles,attempts:bundle.attempts};
+            }
+          });
+        };
         qsa("[data-v122-view-attempt]", box).forEach(
           (b) =>
             (b.onclick = () =>

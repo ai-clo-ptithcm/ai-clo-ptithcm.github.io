@@ -60,14 +60,16 @@ function setRefreshing(container,on){
   container.style.pointerEvents='none';
   container.style.opacity='0.975';
   container.style.transition='opacity 100ms ease';
-  document.documentElement.style.cursor='progress';
+  // Keep the progress cursor local to the loading content, never the whole page.
+  container.style.cursor='progress';
  }else{
   container.removeAttribute('aria-busy');
   delete container.dataset.aicloRefreshing;
   container.style.pointerEvents='';
   container.style.opacity='';
   container.style.transition='';
-  document.documentElement.style.cursor='';
+  container.style.cursor='';
+  if(document.documentElement.style.cursor==='progress')document.documentElement.style.cursor='';
  }
 }
 
