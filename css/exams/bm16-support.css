@@ -15,14 +15,14 @@ dialog.aiclo-bm16-dialog::backdrop{background:rgba(15,23,42,.52)}
 .aiclo-bm16-dialog .bm16-filter select{width:auto;max-width:100%}
 .aiclo-bm16-dialog .bm16-table-wrap{max-height:49vh;overflow:auto;position:relative;border:1px solid #dce3ec;border-radius:9px}
 .aiclo-bm16-dialog .bm16-table{width:100%;min-width:970px;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12px}
-.aiclo-bm16-dialog .bm16-table th,.aiclo-bm16-dialog .bm16-table td{padding:7px 6px;border-bottom:1px solid #e6ebf1;vertical-align:middle;overflow-wrap:anywhere}
+.aiclo-bm16-dialog .bm16-table th,.aiclo-bm16-dialog .bm16-table td{box-sizing:border-box;padding:7px 6px;border-bottom:1px solid #e6ebf1;vertical-align:middle;overflow-wrap:anywhere}
 .aiclo-bm16-dialog .bm16-table th{position:sticky;top:0;z-index:3;background:#edf2f7;text-align:left}
 .aiclo-bm16-dialog .bm16-table th:nth-child(1){width:44px}
 .aiclo-bm16-dialog .bm16-table th:nth-child(2){width:108px}
 .aiclo-bm16-dialog .bm16-table th:nth-child(3){width:182px}
 .aiclo-bm16-dialog .bm16-table th:nth-child(4){width:125px}
 .aiclo-bm16-dialog .bm16-table th:nth-child(n+5):nth-child(-n+8){width:71px;text-align:center}
-.aiclo-bm16-dialog .bm16-table th:nth-child(9){width:215px}
+.aiclo-bm16-dialog .bm16-table th:nth-child(9){width:auto}
 .aiclo-bm16-dialog .bm16-table td{background:#fff}
 .aiclo-bm16-dialog .bm16-table tr.bm16-zero td{background:#fff1f2}
 .aiclo-bm16-dialog .bm16-table td:nth-child(-n+3){position:sticky;z-index:1}
