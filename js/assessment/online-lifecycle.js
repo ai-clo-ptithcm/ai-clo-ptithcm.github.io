@@ -130,18 +130,20 @@
           html += `<button id="v122Delete" class="danger">Xóa bài</button>`;
         return html;
       }
+      async function fetchAllPages(factory) {
+        const size = 500, rows = [];
+        for (let start = 0; ; start += size) {
+          const { data, error } = await factory().range(start, start + size - 1);
+          if (error) throw error;
+          rows.push(...(data || []));
+          if (!data || data.length < size) return rows;
+        }
+      }
       async function loadExamAttempts(examId) {
-        const { data, error } = await db
+        return fetchAllPages(() => db
           .from("exam_attempts")
-          .select(
-            "id,exam_id,student_id,attempt_number,started_at,submitted_at,score,profiles:student_id(id,full_name,mssv,email)",
-          )
-          .eq("exam_id", examId)
-          .order("started_at", {
-            ascending: false,
-          });
-        if (error) throw error;
-        return data || [];
+          .select("id,exam_id,student_id,attempt_number,started_at,submitted_at,score,profiles:student_id(id,full_name,mssv,email)")
+          .eq("exam_id", examId).order("started_at", {ascending:false}).order("id"));
       }
       function attemptStudentName(a) {
         return a.profiles?.full_name || a.profiles?.email || "Sinh viên";
@@ -167,19 +169,35 @@
         return out;
       }
       async function loadAttemptCloBundle(exam, attempts) {
-        const { data: clos, error: ce } = await db.from("clos").select("id,code,description").eq("subject_id", exam.subject_id).order("code");
-        if (ce) throw ce;
-        const ids = attempts.map((x) => x.id);
-        if (!ids.length) return { clos: clos || [], attempts };
-        const [qr, ar] = await Promise.all([
-          db.from("attempt_questions").select("attempt_id,question_id,clo_code").in("attempt_id", ids),
-          db.from("student_answers").select("attempt_id,question_id,is_correct").in("attempt_id", ids),
+        const [local, subject] = await Promise.all([
+          db.from("clos").select("id,code,description").eq("subject_id", exam.subject_id).order("code"),
+          db.from("subjects").select("question_bank_id").eq("id", exam.subject_id).maybeSingle(),
         ]);
-        if (qr.error) throw qr.error;
-        if (ar.error) throw ar.error;
-        const answerMap = new Map((ar.data || []).map((a) => [`${a.attempt_id}|${a.question_id}`, a]));
+        if (local.error) throw local.error;
+        if (subject.error) throw subject.error;
+        const byCode = new Map((local.data || []).map(c => [c.code, c]));
+        if (subject.data?.question_bank_id) {
+          const bank = await db.from("clos").select("id,code,description").eq("question_bank_id", subject.data.question_bank_id).order("code");
+          if (bank.error) throw bank.error;
+          for (const c of bank.data || []) if (!byCode.has(c.code)) byCode.set(c.code, c);
+        }
+        for (const code of Object.keys(exam.clo_counts || {})) if (!byCode.has(code)) byCode.set(code, {code});
+        const ids = attempts.filter(a => a.submitted_at).map(a => a.id);
+        const questions = [], answers = [];
+        for (let i = 0; i < ids.length; i += 40) {
+          const part = ids.slice(i, i + 40);
+          const [q, a] = await Promise.all([
+            fetchAllPages(() => db.from("attempt_questions").select("attempt_id,question_id,clo_code").in("attempt_id", part).order("id")),
+            fetchAllPages(() => db.from("student_answers").select("attempt_id,question_id,is_correct").in("attempt_id", part).order("id")),
+          ]);
+          questions.push(...q); answers.push(...a);
+        }
+        const answerMap = new Map(answers.map((a) => [`${a.attempt_id}|${a.question_id}`, a]));
         const metricMap = new Map(ids.map((id) => [id, {}]));
-        for (const q of qr.data || []) {
+        const questionCounts = new Map();
+        for (const q of questions) {
+          questionCounts.set(q.attempt_id, (questionCounts.get(q.attempt_id) || 0) + 1);
+          if (q.clo_code && !byCode.has(q.clo_code)) byCode.set(q.clo_code, {code:q.clo_code});
           if (!q.clo_code) continue;
           const m = metricMap.get(q.attempt_id) || {};
           const c = m[q.clo_code] || { correct: 0, total: 0, score: null };
@@ -189,7 +207,14 @@
           m[q.clo_code] = c;
           metricMap.set(q.attempt_id, m);
         }
-        return { clos: clos || [], attempts: attempts.map((a) => ({ ...a, _clo: metricMap.get(a.id) || {} })) };
+        const clos = [...byCode.values()].sort((a,b) => a.code.localeCompare(b.code, "vi", {numeric:true}));
+        return { clos, attempts: attempts.map(a => {
+          const metrics = metricMap.get(a.id) || {};
+          const n = questionCounts.get(a.id) || 0;
+          const valid = a.submitted_at && n > 0 && n === Number(exam.total_questions) &&
+            Object.values(metrics).reduce((sum,c) => sum+c.total,0) === n;
+          return {...a, _clo:metrics, _questionCount:n, _cloComplete:!!valid};
+        }) };
       }
       function cloScore(a, code) {
         const x = a?._clo?.[code];
@@ -212,12 +237,38 @@
         return [...groups.values()].map((g) => {
           const base = g[0];
           const avg = (vals) => vals.length ? vals.reduce((s,v)=>s+v,0)/vals.length : null;
-          const clone = { ...base, score: avg(g.map((x)=>Number(x.score)).filter(Number.isFinite)), started_at:null, submitted_at:null, _exportAttempt:`TB (${g.length})`, _clo:{} };
+          const clone = { ...base, score: avg(g.filter(x=>x.score!=null).map((x)=>Number(x.score)).filter(Number.isFinite)), started_at:null, submitted_at:null, _exportAttempt:`TB (${g.length})`, _clo:{} };
           for (const c of clos || []) {
             const vals=g.map((x)=>cloScore(x,c.code)).filter((v)=>v!=null);
             const v=avg(vals); clone._clo[c.code]=v==null?{total:0,score:null}:{total:1,score:v};
           }
           return clone;
+        });
+      }
+      // Actual contributions use the frozen question allocation, not the normalized CLO score.
+      function actualAttempt(a, clos, exam) {
+        if (!a._cloComplete || a.score == null) return null;
+        const n = a._questionCount, max = examResultConfig(exam).maxScore;
+        const cells = clos.map(c => {
+          const m = a._clo?.[c.code];
+          return {correct:m?.correct || 0, total:m?.total || 0, points:(m?.correct || 0)*max/n};
+        });
+        const correct = cells.reduce((sum,c) => sum+c.correct,0);
+        const points = cells.reduce((sum,c) => sum+c.points,0);
+        return {cells,correct,points,gpa:scaleExamScore(a.score,exam)};
+      }
+      function actualExportRows(rows, clos, exam, mode, selected) {
+        const groups = new Map();
+        for (const a of rows.filter(x=>x.submitted_at)) {
+          const g = groups.get(a.student_id) || [];
+          g.push(a); groups.set(a.student_id,g);
+        }
+        return selected.map(a => {
+          const attempts = mode==="average" ? groups.get(a.student_id) || [] : [a];
+          const vals = attempts.map(x=>actualAttempt(x,clos,exam));
+          if (!vals.length || vals.some(v=>!v)) return null;
+          const avg = nums=>nums.reduce((sum,v)=>sum+v,0)/nums.length;
+          return {cells:clos.map((_,i)=>({correct:avg(vals.map(v=>v.cells[i].correct)),total:avg(vals.map(v=>v.cells[i].total)),points:avg(vals.map(v=>v.cells[i].points))})),correct:avg(vals.map(v=>v.correct)),points:avg(vals.map(v=>v.points)),gpa:avg(vals.map(v=>v.gpa))};
         });
       }
       function scorePolicyVi(v) { return ({highest:"Điểm cao nhất",latest:"Lần cuối",average:"Trung bình các lần"})[v] || "Điểm cao nhất"; }
@@ -231,14 +282,18 @@
           const exportRows = exportRowsByMode(rows, clos, mode);
           const wb = new ExcelJS.Workbook(); wb.creator="AI-CLO PTITHCM"; wb.created=new Date();
           const ws = wb.addWorksheet("Kết quả", { pageSetup:{paperSize:9,orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.25,right:0.25,top:0.45,bottom:0.45,header:0.2,footer:0.2}} });
-          const totalCols=9+(clos||[]).length;
-          ws.mergeCells(1,1,1,totalCols); const title=ws.getCell(1,1); title.value="BÁO CÁO KẾT QUẢ BÀI KIỂM TRA"; title.font={name:"Times New Roman",size:14,bold:true}; title.alignment={horizontal:"center",vertical:"middle"}; ws.getRow(1).height=24;
+          const totalCols=8+(clos||[]).length;
+          const actualSheet=wb.addWorksheet("Điểm thực CLO");
+          const infoSheet=wb.addWorksheet("Thông tin");
+          infoSheet.addRow(["BÁO CÁO KẾT QUẢ BÀI KIỂM TRA"]);
+          infoSheet.getRow(1).font={name:"Times New Roman",size:14,bold:true};
+          infoSheet.columns=[{width:35},{width:85}];
           const info=[
             ["Tên học phần", subject?.name || subject?.title || "—"],["Mã học phần", subject?.code || subject?.subject_code || "—"],["Tên bài kiểm tra", exam.title || "—"],["Mô tả", exam.description || "—"],["Loại bài / cấu trúc", `Bài kiểm tra trực tuyến · ${structureLabel(exam.structure_mode)}`],["Thời gian làm bài", `${exam.duration_minutes || "—"} phút`],["Số câu", Number(exam.total_questions || 0)],["Số lần làm", Number(exam.max_attempts || 1)],["Điểm tối đa", examResultConfig(exam).maxScore],["Chính sách tính điểm", scorePolicyVi(exam.score_policy)],["Chế độ báo cáo", reportModeVi(mode)],["Thời gian mở", exam.opens_at ? formatDateTime(exam.opens_at) : "Khi phát hành"],["Thời gian đóng", exam.closes_at ? formatDateTime(exam.closes_at) : "Không giới hạn"],["Số sinh viên đã làm", new Set(rows.filter((x)=>x.submitted_at).map((x)=>x.student_id)).size],["Ngày xuất báo cáo", formatDateTime(new Date().toISOString())]
           ];
-          let r=3;
-          for (const [label,value] of info){ ws.getCell(r,1).value=label; ws.getCell(r,1).font={name:"Times New Roman",size:12,bold:true}; ws.mergeCells(r,2,r,totalCols); ws.getCell(r,2).value=value; r++; }
-          const tableStart=r+1;
+          for (const [label,value] of info) { const row=infoSheet.addRow([label,value]); row.font={name:"Times New Roman",size:12}; row.getCell(1).font={name:"Times New Roman",size:12,bold:true}; row.alignment={vertical:"top",wrapText:true}; }
+          infoSheet.addRow(["Điểm thực CLO","Số câu đúng CLO × điểm tối đa bài / tổng số câu của lượt. GPA là điểm tổng đã lưu, quy đổi theo thang bài. Chế độ trung bình lấy trung bình các lượt, số câu đúng có thể lẻ. Nếu thiếu snapshot, để trống điểm thành phần."]);
+          const tableStart=1;
           const headers=["STT","Mã SV","Họ tên","Lần","Bắt đầu","Nộp","Điểm tổng",...(clos||[]).map((c)=>c.code),"Trạng thái"];
           const body=exportRows.map((a,i)=>[i+1,a.profiles?.mssv || "",attemptStudentName(a),a._exportAttempt || a.attempt_number || 1,a.started_at?formatDateTime(a.started_at):"—",a.submitted_at?formatDateTime(a.submitted_at):"—",a.score==null?null:scaleExamScore(a.score,exam),...(clos||[]).map((c)=>{const v=cloScore(a,c.code);return v==null?null:scaleExamScore(v,exam);}),mode==="average"?`Trung bình`:"Đã nộp"]);
           ws.addTable({name:"BangKetQua",ref:`A${tableStart}`,headerRow:true,totalsRow:false,style:{theme:"TableStyleMedium2",showRowStripes:false},columns:headers.map((name)=>({name})),rows:body});
@@ -251,7 +306,31 @@
           const summary=[["Điểm trung bình",scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null],["Điểm cao nhất",scores.length?Math.max(...scores):null],["Điểm thấp nhất",scores.length?Math.min(...scores):null],[`Số điểm tổng dưới ${passThreshold(exam).toFixed(2)}`,scores.filter((x)=>x<passThreshold(exam)).length]];
           for(const c of clos||[]){const vals=exportRows.map((x)=>{const v=cloScore(x,c.code);return v==null?null:scaleExamScore(v,exam);}).filter((v)=>v!=null);const threshold=passThreshold(exam);summary.push([`Trung bình ${c.code}`,vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null],[`Số SV/lượt ${c.code} dưới ${threshold.toFixed(2)}`,vals.filter((x)=>x<threshold).length],[`Tỷ lệ đạt ${c.code} (≥${threshold.toFixed(2)})`,vals.length?vals.filter((x)=>x>=threshold).length/vals.length:null]);}
           for(const [label,value] of summary){ws.getCell(sr,1).value=label;ws.getCell(sr,1).font={name:"Times New Roman",size:12,bold:true};ws.getCell(sr,2).value=value;ws.getCell(sr,2).font={name:"Times New Roman",size:12};if(typeof value==="number") ws.getCell(sr,2).numFmt=label.startsWith("Tỷ lệ")?"0.00%":"0.00";sr++;}
-          ws.views=[{state:"frozen",ySplit:tableStart}];
+          ws.views=[{state:"frozen",ySplit:1}];
+          const actual = actualExportRows(rows,clos,exam,mode,exportRows);
+          const n=Number(exam.total_questions), max=examResultConfig(exam).maxScore;
+          const maxima=clos.map((c,i)=>{
+            const count=exam.clo_counts?.[c.code];
+            if (count==null || !n || !Number.isFinite(Number(count))) return null;
+            const expected=Number(count);
+            return actual.every(v=>!v || Math.abs(v.cells[i].total-expected)<1e-8) ? expected*max/n : null;
+          });
+          const actualHeaders=["STT","Mã SV","Họ tên","Lần",...clos.flatMap((c,i)=>[`Số câu đúng ${c.code}`,`${c.code}${maxima[i]==null?"":` (/${Number(maxima[i].toFixed(4))})`}`]),"Tổng số câu đúng","GPA (tổng)"];
+          actualSheet.addRow(actualHeaders);
+          exportRows.forEach((a,i)=>{
+            const v=actual[i];
+            actualSheet.addRow([i+1,a.profiles?.mssv||"",attemptStudentName(a),a._exportAttempt||a.attempt_number||1,...clos.flatMap((c,j)=>[v?.cells[j].correct??null,v?.cells[j].points??null]),v?.correct??null,a.score==null?null:scaleExamScore(a.score,exam)]);
+          });
+          actualSheet.views=[{state:"frozen",ySplit:1}];
+          actualSheet.autoFilter={from:{row:1,column:1},to:{row:Math.max(1,exportRows.length+1),column:actualHeaders.length}};
+          actualSheet.columns.forEach((col,i)=>{col.width=i===2?30:i===1?16:i===0?7:i===3?13:20;});
+          actualSheet.getRow(1).height=32;
+          actualSheet.eachRow((row,ri)=>row.eachCell((cell,ci)=>{
+            cell.font={name:"Times New Roman",size:12,bold:ri===1};
+            cell.alignment={vertical:"middle",horizontal:ci===3?"left":"center",wrapText:ri===1};
+            if(ri===1)cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFDCE6F1"}};
+            else if(typeof cell.value==="number"&&ci>=5)cell.numFmt=ci===actualHeaders.length||(ci>=6&&ci<actualHeaders.length-1&&ci%2===0)?"0.00":"0.##";
+          }));
           ws.columns.forEach((col,i)=>{col.width=i===2?28:i===4||i===5?19:i===1?15:i>=7&&i<7+(clos||[]).length?11:13;});
           ws.eachRow((row)=>row.eachCell((cell)=>{ if(!cell.font?.name) cell.font={name:"Times New Roman",size:12}; }));
           ws.headerFooter.oddFooter="&L AI-CLO PTITHCM&CTrang &P / &N&R"+new Date().toLocaleDateString("vi-VN");

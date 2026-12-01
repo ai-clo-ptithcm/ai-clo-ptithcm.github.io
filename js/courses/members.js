@@ -21,6 +21,7 @@ async function openClassMembershipManager(members,memberType='students'){
   <div class="class-column">
    <h4>Thêm tài khoản đã có vào lớp</h4>
    <p class="hint">Chỉ chọn tài khoản đã tồn tại trong hệ thống. Trang này không tạo tài khoản mới.</p>
+   ${memberType==='students'?'<section class="panel"><h4>Nhập danh sách Excel / CSV</h4><p class="hint">Chỉ thêm sinh viên đã có tài khoản; không tạo mới, không đổi mật khẩu.</p><input id="classRosterFile" type="file" accept=".xlsx,.xls,.csv,.tsv"><div id="classRosterPreview"></div><button id="classRosterAdd" class="primary" type="button" disabled>Thêm từ file</button></section>':''}
    <input id="memberSearch" placeholder="Tìm tên, email, MSSV…">
    <div id="candidateList" class="member-list"></div>
    <button id="addSelectedMembers" class="primary">+ Thêm vào lớp</button>
@@ -32,6 +33,57 @@ async function openClassMembershipManager(members,memberType='students'){
  </div>`);
  const draw=list=>$('#candidateList').innerHTML=list.map(p=>`<label class="member-item"><input type="checkbox" value="${p.id}"><span><b>${esc(p.full_name)}</b><small>${esc(p.email)} · ${esc(p.mssv||roleLabel(p.role))}</small></span></label>`).join('')||'<div class="empty">Không còn tài khoản phù hợp để thêm.</div>';
  draw(eligible);
+ const fileInput=$('#classRosterFile');
+ if(fileInput){
+  const preview=$('#classRosterPreview'),button=$('#classRosterAdd'),sid=subject?.id||state.subjectId;
+  let selected=[],token=0;
+  fileInput.onchange=async e=>{
+   const t=++token;selected=[];button.disabled=true;preview.textContent='Đang đối chiếu MSSV/email…';
+   try{
+    const parsed=await window.AICLO_ROSTER.read(e.target.files[0],{membership:true});
+    const key=window.AICLO_ROSTER.key,ids=[...new Set(parsed.rows.flatMap(r=>r.mssv?[r.mssv,r.mssv.toUpperCase(),r.mssv.toLowerCase()]:[]))],emails=[...new Set(parsed.rows.map(r=>r.email).filter(Boolean))];
+    const found=new Map();
+    for(const [col,values] of [['mssv',ids],['email',emails]]){
+     for(let i=0;i<values.length;i+=50){
+      const {data,error}=await db.from('profiles').select('id,full_name,email,mssv,role,is_active').in(col,values.slice(i,i+50));
+      if(error)throw error;for(const p of data||[])found.set(p.id,p);
+     }
+    }
+    if(t!==token)return;
+    const byId=new Map(),byEmail=new Map();
+    for(const p of found.values()){
+     if(p.mssv){const k=key(p.mssv),g=byId.get(k)||[];g.push(p);byId.set(k,g);}
+     if(p.email){const k=key(p.email),g=byEmail.get(k)||[];g.push(p);byEmail.set(k,g);}
+    }
+    const report=[],seen=new Set();
+    for(const r of parsed.rows){
+     const idMatches=r.mssv?byId.get(key(r.mssv))||[]:[],emailMatches=r.email?byEmail.get(key(r.email))||[]:[];
+     const matches=r.mssv?idMatches:emailMatches;
+     let p=matches.length===1?matches[0]:null,status;
+     if(matches.length>1||emailMatches.length>1||(p&&emailMatches.length&&emailMatches[0].id!==p.id))status='Trùng hoặc mâu thuẫn MSSV/email';
+     else if(!p)status='Chưa có tài khoản khớp';
+     else if(p.role!=='student')status='Không phải tài khoản sinh viên';
+     else if(p.is_active===false)status='Tài khoản bị khóa';
+     else if(currentIds.has(p.id))status='Đã có trong lớp';
+     else if(seen.has(p.id))status='Trùng tài khoản trong file';
+     else{status='Sẽ thêm';seen.add(p.id);selected.push(p);}
+     report.push({r,p,status});
+    }
+    preview.innerHTML='<p><b>'+selected.length+' sinh viên có thể thêm</b> · '+(report.length-selected.length)+' dòng bỏ qua · '+parsed.issues.length+' dòng không hợp lệ</p><div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>MSSV</th><th>Họ tên</th><th>Kết quả</th></tr></thead><tbody>'+report.map(x=>'<tr><td>'+esc(x.r.mssv||x.r.email)+'</td><td>'+esc(x.p?.full_name||x.r.full_name)+'</td><td>'+esc(x.status)+'</td></tr>').join('')+'</tbody></table></div>'+(parsed.issues.length?'<details><summary>Dòng lỗi</summary>'+parsed.issues.map(x=>'<p>Dòng '+x.row+': '+esc(x.reason)+'</p>').join('')+'</details>':'');
+    button.disabled=!selected.length;
+   }catch(ex){if(t!==token)return;preview.textContent=ex.message;err(ex);}
+  };
+  button.onclick=async()=>{
+   if(!selected.length||state.subjectId!==sid||role()!=='admin')return toast('Vui lòng mở lại đúng học phần.',true);
+   if(!await confirmAction('Thêm sinh viên',`Thêm ${selected.length} sinh viên đã có tài khoản vào học phần ${subject?.name||''}?`,{confirmLabel:'Thêm vào lớp'}))return;
+   button.disabled=true;fileInput.disabled=true;
+   try{
+    const rows=selected.map(p=>({subject_id:sid,user_id:p.id,role:'student'}));
+    const {error}=await db.from('subject_members').upsert(rows,{onConflict:'subject_id,user_id',ignoreDuplicates:true});
+    if(error)throw error;closeModal();toast('Đã xử lý danh sách '+rows.length+' sinh viên; thành viên cũ được giữ nguyên');render();
+   }catch(ex){err(ex);button.disabled=false;fileInput.disabled=false;}
+  };
+ }
  $('#memberSearch').oninput=e=>{let s=e.target.value.toLowerCase();draw(eligible.filter(p=>[p.full_name,p.email,p.mssv].some(v=>String(v||'').toLowerCase().includes(s))))};
  $('#addSelectedMembers').onclick=async()=>{
   let ids=$$('#candidateList input:checked').map(x=>x.value);if(!ids.length)return toast('Chưa chọn tài khoản',true);

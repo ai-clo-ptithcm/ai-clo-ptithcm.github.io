@@ -460,8 +460,11 @@
           }
         };
         selector?.addEventListener("change", showExam);
-        const midterm = exams.find((e) => /giữa\s*(kỳ|kì)|midterm/i.test(e.title || ""));
-        selector.value = midterm?.id || exams[0].id;
+        const submitted = await fetchAllPages(() => db.from("exam_attempts").select("id,exam_id")
+          .in("exam_id", exams.map(e=>e.id)).not("submitted_at","is",null).order("id"));
+        const hasResults = new Set(submitted.map(a=>a.exam_id));
+        const midterm = exams.find(e => hasResults.has(e.id) && /giữa\s*(kỳ|kì|hk|học\s*kỳ)|midterm/i.test(e.title || ""));
+        selector.value = midterm?.id || exams.find(e=>hasResults.has(e.id))?.id || exams[0].id;
         await showExam();
       }
 
