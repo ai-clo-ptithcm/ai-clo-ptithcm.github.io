@@ -39,3 +39,4 @@ dialog.aiclo-bm16-dialog::backdrop{background:rgba(15,23,42,.52)}
 .aiclo-bm16-dialog .bm16-footer input[type=checkbox]{width:auto;min-width:0}
 .bm16-entry{white-space:nowrap}
 @media(max-width:650px){dialog.aiclo-bm16-dialog{padding:12px}.aiclo-bm16-dialog .bm16-table th:nth-child(3),.aiclo-bm16-dialog .bm16-table td:nth-child(3){position:static}.aiclo-bm16-dialog .bm16-footer{bottom:-12px}.aiclo-bm16-dialog .bm16-footer button{width:100%}.aiclo-bm16-dialog .bm16-config{gap:8px}}
+.aiclo-bm16-dialog .bm16-table tr.bm16-unmatched td{background:#fff7e6;color:#79410b}
