@@ -77,6 +77,8 @@ export async function readWordContent(zip,doc){
     }
     return {text:walk(p).trim(),warnings};
   }
+  const sourceText=s=>String(s).replace(/⟦WORD\d+⟧/g,k=>{const h=tokens.get(k)||'';return h.startsWith('<img')?'[Ảnh nhúng trong đề]':h.replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");});
+  const sourceImages=s=>[...new Set((String(s).match(/⟦WORD\d+⟧/g)||[]).map(k=>tokens.get(k)?.match(/src="(data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+)"/)?.[1]).filter(Boolean))];
   const toHtml=s=>esc(s).replace(/\n/g,'<br>').replace(/⟦WORD\d+⟧/g,k=>tokens.get(k)||k);
-  return {paragraph,toHtml};
+  return {paragraph,toHtml,sourceText,sourceImages};
 }
