@@ -1,4 +1,5 @@
 import { listRoster } from '../../services/exams.js';
+import { storageService } from '../../services/storage.js';
 import { operations } from '../../services/operations.js';
 import { readFirstSheet,pick,exportAccessCodes,printAccessCodes } from '../../services/spreadsheet.js';
 import { hasPermission } from '../../core/permissions.js';
@@ -59,6 +60,6 @@ function importModal(ctx,rooms){
         btn.disabled=!prepared.length||issues.length>0;
       }catch(e){preview.innerHTML=`<div class="alert alert-danger">${escapeHtml(errorMessage(e))}</div>`;}
     };
-    btn.onclick=async()=>{setBusy(btn,true,'Đang import…');try{const res=await operations.importRoster(exam.id,prepared);toast(`Đã import: ${res.created} mới, ${res.updated} cập nhật.`,'success');closeModal();if(res.newCodes?.length)showCodes(res.newCodes,sessions,rooms,exam);await reload();}catch(e){toast(errorMessage(e),'error');setBusy(btn,false);}};
+    btn.onclick=async()=>{setBusy(btn,true,'Đang import…');try{const original=fileInput.files[0];const res=await operations.importRoster(exam.id,prepared);if(/\.xlsx$/i.test(original.name)){try{await storageService.upload({examId:exam.id,file:original,kind:'source',metadata:{purpose:'roster_original'}});}catch(e){toast('Đã nhập danh sách nhưng chưa lưu được Excel gốc. Có thể tải lại mẫu ở trang kết quả.','error',7000);}}toast(`Đã import: ${res.created} mới, ${res.updated} cập nhật.`,'success');closeModal();if(res.newCodes?.length)showCodes(res.newCodes,sessions,rooms,exam);await reload();}catch(e){toast(errorMessage(e),'error');setBusy(btn,false);}};
   }});
 }
