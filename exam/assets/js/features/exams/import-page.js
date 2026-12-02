@@ -160,6 +160,7 @@ export async function renderQuestionImportPage(ctx){
   if(!hasPermission(profile,membership,'manage_paper')){host.innerHTML='<div class="alert alert-danger">Bạn không có quyền quản lý đề thi.</div>';return;}
   if(!sessions.length){host.innerHTML='<div class="empty-state">Hãy tạo ca thi trước khi nhập đề.</div>';return;}
 
+  const simple=/^MID-\d{6}$/.test(exam.code);
   const sessionKey=`paper-session:${exam.id}`;
   let sessionId=loadUiState(sessionKey,sessions[0].id);
   if(!sessions.some(s=>s.id===sessionId))sessionId=sessions[0].id;
@@ -178,7 +179,7 @@ export async function renderQuestionImportPage(ctx){
     <div class="card">
       <div class="toolbar"><div><div class="card-title">Nhập và duyệt câu hỏi</div><div class="muted">Chỉnh trực tiếp bằng rich editor. CLO là tùy chọn. Cảnh báo có thể được giảng viên xác nhận sau khi kiểm tra.</div></div><div class="row wrap"><button class="btn btn-secondary" data-go-paper>← Đề thi</button><button class="btn btn-secondary" data-save-draft>Lưu nháp</button><button class="btn btn-primary" data-confirm-import disabled>Xác nhận nhập đề</button></div></div>
       <div class="form-grid" style="margin-top:10px">
-        <div class="field"><label>Ca thi</label><select class="select" data-session>${sessions.map(s=>`<option value="${s.id}" ${s.id===sessionId?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>
+        <div class="field" ${simple?'hidden':''}><label>Ca thi</label><select class="select" data-session>${sessions.map(s=>`<option value="${s.id}" ${s.id===sessionId?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>
         <div class="field"><label>1. File đề Word / TeX</label><input class="input" data-source-file type="file" accept=".docx,.tex"><div class="muted">DOCX hoặc TEX.</div></div>
         <div class="field"><label>2. File Excel đáp án / CLO <span class="muted">(tùy chọn)</span></label><input class="input" data-answer-file type="file" accept=".xlsx,.xls,.csv"><div class="muted">Cột: Câu | Đáp án | CLO. CLO được phép để trống.</div></div>
       </div>
