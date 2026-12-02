@@ -87,8 +87,8 @@ function mergeExcel(rows,answerRows){
 
 function structuralErrors(q){
   const out=[];
-  if(!plain(q.bodyHtml))out.push('Thiếu nội dung câu hỏi');
-  if((q.choices||[]).some(x=>!plain(x.html)))out.push('Có lựa chọn trống');
+  if(!plain(q.bodyHtml)&&!/<(?:img|math)\b/i.test(q.bodyHtml||''))out.push('Thiếu nội dung câu hỏi');
+  if((q.choices||[]).some(x=>!plain(x.html)&&!/<(?:img|math)\b/i.test(x.html||'')))out.push('Có lựa chọn trống');
   if(!KEYS.includes(q.correct))out.push('Chưa chọn đáp án đúng');
   return out;
 }
@@ -252,7 +252,7 @@ export async function renderQuestionImportPage(ctx){
   const sourceInput=host.querySelector('[data-source-file]');
   if(sourceInput)sourceInput.onchange=async e=>{
     sourceFile=e.target.files?.[0]||null;if(!sourceFile)return;
-    sourceFileName=sourceFile.name;if(confirmBtn)confirmBtn.disabled=true;if(globalReview)globalReview.innerHTML='<div class="alert">Đang phân tích file đề…</div>';
+    rows=[];answerFile=null;answerFileName='';const answerField=host.querySelector('[data-answer-file]');if(answerField)answerField.value='';filter='all';renderRows();sourceFileName=sourceFile.name;saveDraft();if(confirmBtn)confirmBtn.disabled=true;if(globalReview)globalReview.innerHTML='<div class="alert">Đang phân tích file đề…</div>';
     try{
       const ext=sourceFile.name.toLowerCase().split('.').pop(),parsed=ext==='tex'?parseTexQuestions(await sourceFile.text()):ext==='docx'?await parseDocxQuestions(sourceFile):[];
       if(!parsed.length)throw new Error('Không tìm thấy câu hỏi trong file đề.');
