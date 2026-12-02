@@ -14,7 +14,7 @@ import { renderMembers } from './members.js';
 import { renderSources } from './sources.js';
 import { renderPreflight } from './preflight.js';
 
-const allTabs=[['overview','Tổng quan'],['roster','1. Danh sách SV'],['import','2. Tải đề Word / TeX'],['paper','3. Duyệt đề'],['preflight','Kiểm tra trước khi mở'],['sessions','Thiết lập'],['sources','Tài liệu gốc'],['members','Nhân sự']];
+const allTabs=[['overview','Tổng quan'],['roster','1. Danh sách SV'],['import','2. Tải đề Word / TeX'],['paper','3. Duyệt đề'],['preflight','Kiểm tra trước khi mở'],['sessions','Thời gian làm bài'],['sources','Tài liệu gốc'],['members','Nhân sự']];
 const STATUS_LABEL={draft:'Bản nháp',ready:'Sẵn sàng',live:'Đang thi',closed:'Đã đóng',archived:'Lưu trữ'};
 const STATUS_TYPE={ready:'info',live:'success',closed:'warning',archived:'warning'};
 
@@ -26,7 +26,8 @@ export async function renderExamDetail(root,profile,examId){
   const membership=expandScopedMembership(rawMembership);
   const canManageExam=isSystemAdmin(profile)||rawMembership?.exam_role==='owner'||rawPerms.includes('manage_exam');
   const canFullPreflight=canManageExam||rawPerms.includes('manage_paper');
-  const tabs=allTabs.filter(([id])=>id==='overview'||id==='sessions'||(id==='roster'&&hasAnyPermission(profile,rawMembership,'manage_roster'))||(id==='paper'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='import'&&exam.status==='draft'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='sources'&&hasAnyPermission(profile,rawMembership,'manage_assets'))||(id==='members'&&hasAnyPermission(profile,rawMembership,'manage_members'))||(id==='preflight'&&canFullPreflight));
+  const simple=/^MID-\d{6}$/.test(exam.code);
+  const tabs=allTabs.filter(([id])=>!simple||!['members','sources'].includes(id)).filter(([id])=>id==='overview'||id==='sessions'||(id==='roster'&&hasAnyPermission(profile,rawMembership,'manage_roster'))||(id==='paper'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='import'&&exam.status==='draft'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='sources'&&hasAnyPermission(profile,rawMembership,'manage_assets'))||(id==='members'&&hasAnyPermission(profile,rawMembership,'manage_members'))||(id==='preflight'&&canFullPreflight));
   const key=`exam-tab:${examId}`;let active=loadUiState(key,exam.exam_type==='midterm'&&exam.status==='draft'?'roster':'overview');if(!tabs.some(t=>t[0]===active))active='overview';
   const finalize=canManageExam&&exam.status==='draft'?'<button class="btn btn-primary" data-finalize>Chốt đề và danh sách</button>':'';
   const open=canManageExam&&exam.status==='ready'?'<button class="btn btn-primary" data-open>Mở bài kiểm tra</button>':'';
@@ -73,13 +74,13 @@ export async function renderExamDetail(root,profile,examId){
   root.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>mount(b.dataset.tab)));
 
   root.querySelector('[data-finalize]')?.addEventListener('click',async e=>{
-    if(!await confirmDialog({title:'Chốt kỳ thi',message:'Hệ thống sẽ kiểm tra ca, phòng, sinh viên, mã thi và đề; sau khi chốt, dữ liệu chuẩn bị sẽ bị khóa. Có thể mở lại nếu chưa có sinh viên bắt đầu làm bài.',confirmText:'Chốt kỳ thi'}))return;
+    if(!await confirmDialog({title:'Chốt kỳ thi',message:'Hệ thống sẽ kiểm tra thời gian, sinh viên, mật khẩu và đề; sau khi chốt, dữ liệu chuẩn bị sẽ bị khóa. Có thể mở lại nếu chưa có sinh viên bắt đầu làm bài.',confirmText:'Chốt kỳ thi'}))return;
     const btn=e.currentTarget;setBusy(btn,true,'Đang kiểm tra…');
     try{
       const report=await runPreflight(exam.id,{allowDraftPapers:true});
       if(!report.ready){setBusy(btn,false);toast(`Chưa thể chốt: còn ${report.summary?.errors||0} lỗi cần xử lý.`,'error',6000);root.querySelector('[data-tab="preflight"]')?.click();return;}
       btn.textContent='Đang chốt…';
-      await setExamStatus(exam.id,'ready');toast('Đã chốt kỳ thi. Đề, ca/phòng và danh sách dự thi đã được khóa.','success',6000);await renderExamDetail(root,profile,examId);
+      await setExamStatus(exam.id,'ready');toast('Đã chốt kỳ thi. Đề, thời gian và danh sách sinh viên đã được khóa.','success',6000);await renderExamDetail(root,profile,examId);
     }catch(err){toast(errorMessage(err),'error',6500);setBusy(btn,false);}
   });
 

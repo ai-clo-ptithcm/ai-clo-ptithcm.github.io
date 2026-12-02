@@ -14,9 +14,10 @@ export async function renderPaper(ctx){
   const {host,profile,membership,exam,sessions}=ctx;
   const can=hasPermission(profile,membership,'manage_paper');
   if(!sessions.length){host.innerHTML='<div class="empty-state">Hãy tạo ca thi trước khi soạn đề.</div>';return;}
+  const simple=/^MID-\d{6}$/.test(exam.code);
   const key=`paper-session:${exam.id}`;
   let sessionId=loadUiState(key,sessions[0].id);if(!sessions.some(s=>s.id===sessionId))sessionId=sessions[0].id;
-  host.innerHTML=`<div class="card"><div class="toolbar"><div><div class="card-title">Đề thi theo ca</div><div class="muted">Mỗi ca dùng một đề; từng sinh viên nhận thứ tự câu và lựa chọn riêng.</div></div><div class="field" style="min-width:250px"><label>Ca thi</label><select class="select" data-session>${sessions.map(s=>`<option value="${s.id}" ${s.id===sessionId?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div></div><div id="paper-workspace"></div></div>`;
+  host.innerHTML=`<div class="card"><div class="toolbar"><div><div class="card-title">Đề kiểm tra</div><div class="muted">Từng sinh viên nhận thứ tự câu và lựa chọn riêng.</div></div><div class="field" ${simple?'hidden':''} style="min-width:250px"><label>Ca thi</label><select class="select" data-session>${sessions.map(s=>`<option value="${s.id}" ${s.id===sessionId?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div></div><div id="paper-workspace"></div></div>`;
   const select=host.querySelector('[data-session]');
   select.onchange=()=>{saveUiState(key,select.value);mountWorkspace(ctx,select.value,can);};
   await mountWorkspace(ctx,sessionId,can);
