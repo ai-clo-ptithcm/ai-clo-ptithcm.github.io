@@ -14,7 +14,7 @@ import { renderMembers } from './members.js';
 import { renderSources } from './sources.js';
 import { renderPreflight } from './preflight.js';
 
-const allTabs=[['overview','Tổng quan'],['sessions','Ca & phòng'],['roster','Danh sách SV'],['paper','Đề thi'],['import','Nhập đề'],['sources','Tài liệu gốc'],['members','Nhân sự'],['preflight','Kiểm tra trước thi']];
+const allTabs=[['overview','Tổng quan'],['roster','1. Danh sách SV'],['import','2. Tải đề Word / TeX'],['paper','3. Duyệt đề'],['preflight','Kiểm tra trước khi mở'],['sessions','Thiết lập'],['sources','Tài liệu gốc'],['members','Nhân sự']];
 const STATUS_LABEL={draft:'Bản nháp',ready:'Sẵn sàng',live:'Đang thi',closed:'Đã đóng',archived:'Lưu trữ'};
 const STATUS_TYPE={ready:'info',live:'success',closed:'warning',archived:'warning'};
 
@@ -27,15 +27,17 @@ export async function renderExamDetail(root,profile,examId){
   const canManageExam=isSystemAdmin(profile)||rawMembership?.exam_role==='owner'||rawPerms.includes('manage_exam');
   const canFullPreflight=canManageExam||rawPerms.includes('manage_paper');
   const tabs=allTabs.filter(([id])=>id==='overview'||id==='sessions'||(id==='roster'&&hasAnyPermission(profile,rawMembership,'manage_roster'))||(id==='paper'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='import'&&exam.status==='draft'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='sources'&&hasAnyPermission(profile,rawMembership,'manage_assets'))||(id==='members'&&hasAnyPermission(profile,rawMembership,'manage_members'))||(id==='preflight'&&canFullPreflight));
-  const key=`exam-tab:${examId}`;let active=loadUiState(key,'overview');if(!tabs.some(t=>t[0]===active))active='overview';
-  const finalize=canManageExam&&exam.status==='draft'?'<button class="btn btn-primary" data-finalize>Chốt kỳ thi</button>':'';
+  const key=`exam-tab:${examId}`;let active=loadUiState(key,exam.exam_type==='midterm'&&exam.status==='draft'?'roster':'overview');if(!tabs.some(t=>t[0]===active))active='overview';
+  const finalize=canManageExam&&exam.status==='draft'?'<button class="btn btn-primary" data-finalize>Chốt đề và danh sách</button>':'';
+  const open=canManageExam&&exam.status==='ready'?'<button class="btn btn-primary" data-open>Mở bài kiểm tra</button>':'';
+  const finish=canManageExam&&exam.status==='live'?'<button class="btn btn-secondary" data-finish>Kết thúc kiểm tra</button>':'';
   const reopen=canManageExam&&exam.status==='ready'?'<button class="btn btn-secondary" data-reopen>Mở lại chỉnh sửa</button>':'';
-  const live=hasAnyPermission(profile,rawMembership,'manage_live')?`<a class="btn btn-secondary" href="#/exam/${exam.id}/live">LIVE</a>`:'';
+  const live=hasAnyPermission(profile,rawMembership,'manage_live')?`<a class="btn btn-secondary" href="#/exam/${exam.id}/live">Theo dõi làm bài</a>`:'';
   const results=hasAnyPermission(profile,rawMembership,'view_results')?`<a class="btn btn-secondary" href="#/exam/${exam.id}/results">Kết quả</a>`:'';
   const scopeNote=scopeIds.length&&!hasGlobalOps?`<div class="muted">Phạm vi: ${sessions.map(s=>escapeHtml(s.name)).join(', ')||'chưa được gán ca'}</div>`:'';
   const typeBadge=badge(exam.exam_type==='final'?'Cuối kỳ':exam.exam_type==='midterm'?'Giữa kỳ':'Khác',exam.exam_type==='final'?'warning':'info');
   const statusBadge=badge(STATUS_LABEL[exam.status]||exam.status,STATUS_TYPE[exam.status]||'');
-  const content=`<div class="page-header"><div><div class="row wrap"><a class="btn btn-secondary" href="#/exams">← Kỳ thi</a>${typeBadge}${statusBadge}</div><h1 class="exam-detail-title">${escapeHtml(exam.name)}</h1><p class="muted">${escapeHtml(exam.subject_name)} · ${escapeHtml(exam.code)}</p>${scopeNote}</div><div class="row wrap">${finalize}${reopen}${live}${results}</div></div><div class="section-tabs" data-tabs>${tabs.map(([id,label])=>`<button class="section-tab ${id===active?'active':''}" data-tab="${id}">${label}</button>`).join('')}</div><div id="exam-tab-content" class="exam-tab-content"></div>`;
+  const content=`<div class="page-header"><div><div class="row wrap"><a class="btn btn-secondary" href="#/exams">← Bài kiểm tra</a>${typeBadge}${statusBadge}</div><h1 class="exam-detail-title">${escapeHtml(exam.name)}</h1><p class="muted">${escapeHtml(exam.subject_name)} · ${escapeHtml(exam.code)}</p>${scopeNote}</div><div class="row wrap">${finalize}${open}${finish}${reopen}${live}${results}</div></div><div class="section-tabs" data-tabs>${tabs.map(([id,label])=>`<button class="section-tab ${id===active?'active':''}" data-tab="${id}">${label}</button>`).join('')}</div><div id="exam-tab-content" class="exam-tab-content"></div>`;
   root.innerHTML=staffShell({profile,active:'exam',examId:exam.id,title:exam.name,content});
   const host=root.querySelector('#exam-tab-content');
   const ctx={root,host,profile,exam,members,membership,rawMembership,sessions,allSessions,reload:()=>renderExamDetail(root,profile,examId)};
@@ -86,5 +88,16 @@ export async function renderExamDetail(root,profile,examId){
     try{await setExamStatus(exam.id,'draft');toast('Đã mở lại kỳ thi để chỉnh sửa.','success');await renderExamDetail(root,profile,examId);}catch(err){toast(errorMessage(err),'error',6500);setBusy(btn,false);}
   });
 
+  for(const [selector,target,label,message] of [
+    ['[data-open]','live','Mở bài kiểm tra','Sinh viên có thể làm bài theo thời gian đã thiết lập.'],
+    ['[data-finish]','closed','Kết thúc kiểm tra','Kết thúc nhận bài theo quy trình hiện có của máy chủ.']
+  ]){
+    root.querySelector(selector)?.addEventListener('click',async e=>{
+      if(!await confirmDialog({title:label,message,confirmText:label}))return;
+      const btn=e.currentTarget;setBusy(btn,true);
+      try{await setExamStatus(exam.id,target);toast(label+' thành công.','success');await renderExamDetail(root,profile,examId);}
+      catch(err){toast(errorMessage(err),'error',6000);setBusy(btn,false);}
+    });
+  }
   await mount(active);
 }
