@@ -26,8 +26,8 @@ export async function renderExamDetail(root,profile,examId){
   const membership=expandScopedMembership(rawMembership);
   const canManageExam=isSystemAdmin(profile)||rawMembership?.exam_role==='owner'||rawPerms.includes('manage_exam');
   const canFullPreflight=canManageExam||rawPerms.includes('manage_paper');
-  const simple=/^MID-\d{6}$/.test(exam.code);
-  const tabs=allTabs.filter(([id])=>!simple||!['members','sources'].includes(id)).filter(([id])=>id==='overview'||id==='sessions'||(id==='roster'&&hasAnyPermission(profile,rawMembership,'manage_roster'))||(id==='paper'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='import'&&exam.status==='draft'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='sources'&&hasAnyPermission(profile,rawMembership,'manage_assets'))||(id==='members'&&hasAnyPermission(profile,rawMembership,'manage_members'))||(id==='preflight'&&canFullPreflight));
+  const simple=exam.exam_type==='midterm'||/^MID-\d{6}$/.test(exam.code);
+  const tabs=allTabs.filter(([id])=>id!=='members'&&(!simple||id!=='sources')).filter(([id])=>id==='overview'||id==='sessions'||(id==='roster'&&hasAnyPermission(profile,rawMembership,'manage_roster'))||(id==='paper'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='import'&&exam.status==='draft'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='sources'&&hasAnyPermission(profile,rawMembership,'manage_assets'))||(id==='members'&&hasAnyPermission(profile,rawMembership,'manage_members'))||(id==='preflight'&&canFullPreflight));
   const key=`exam-tab:${examId}`;let active=loadUiState(key,exam.exam_type==='midterm'&&exam.status==='draft'?'roster':'overview');if(!tabs.some(t=>t[0]===active))active='overview';
   const finalize=canManageExam&&exam.status==='draft'?'<button class="btn btn-primary" data-finalize>Chốt đề và danh sách</button>':'';
   const open=canManageExam&&exam.status==='ready'?'<button class="btn btn-primary" data-open>Mở bài kiểm tra</button>':'';
