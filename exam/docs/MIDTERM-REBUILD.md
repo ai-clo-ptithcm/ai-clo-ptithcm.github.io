@@ -21,3 +21,11 @@
 ## Lưu ý
 
 Bản frontend giai đoạn 1 vẫn dùng cơ chế mã riêng MSSV + mã thi cũ và quyền tạo bài của Admin. Không công bố đây là bản PIN/AI hoàn chỉnh. Không merge vào hệ thống chính trước khi hoàn thành kiểm thử và các bước phụ thuộc backend.
+
+## Giai đoạn 2 — code thử nghiệm, chưa triển khai
+
+- create-midterm trên exam-operations xác thực staff active, tạo owner, PIN qua mã MID-xxxxxx, session/room/paper. Cần xác minh UNIQUE exams.code, RLS owner và phục hồi trường hợp tạo thiếu thành phần trước phát hành.
+- Mật khẩu theo tên cuối không dấu + @1234, phân biệt hoa thường; hash HMAC theo student ID với EXAM_PASSWORD_PEPPER (secret ngẫu nhiên tối thiểu 32 ký tự). Reset ngẫu nhiên và giữ đăng nhập mã cũ cho kỳ thi không có prefix MID-. Kiểm tra rate limiting, đồng thời, hết hạn và revocation trong môi trường thử. Mật khẩu mặc định dễ đoán, ưu tiên mật khẩu ngẫu nhiên với bài đánh giá quan trọng.
+- Gemini fallback: dán đoạn đề, lấy nguồn TeX ngắn hoặc ảnh chụp; không tự gửi cả DOCX lên Gemini, không tự giải hoặc suy đoán đáp án. Bản AI bắt buộc kiểm duyệt. Cần GEMINI_API_KEY và EXAM_GEMINI_MODEL ở server, xác minh model và quota.
+- Chưa kết nối được tổ chức Supabase EXAM; project ref theo source unpqmttdkmmbnmmcfqbj, org do người dùng cung cấp oaqksmvofgiqgnstgojc. Không dùng project AI-CLO chính thay thế.
+- Chưa kiểm thử Edge Functions, RLS, database schema, Gemini thật, workflow end-to-end. Không merge main cho đến khi đạt các release gate.
