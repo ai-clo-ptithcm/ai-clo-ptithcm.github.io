@@ -48,7 +48,7 @@ export function parseTexQuestions(source){
   const blocks=[];const re=/\\begin\{(question|ex)\}(?:\s*\[([^\]]+)\])?([\s\S]*?)\\end\{\1\}/gi;let m;
   while((m=re.exec(text))){blocks.push({option:m[2]||'',body:m[3]||'',sourceNo:blocks.length+1});}
   if(!blocks.length){
-    const chunks=text.split(/(?=^\s*(?:Câu|Cau|Question)\s*\d+\s*[\.:)]?)/gim).filter(x=>/\\choice\b/.test(x));
+    const chunks=text.split(/(?=^\s*(?:Câu|Cau|Question)\s*\d+\s*[\.:)]?)/gim).filter(x=>/^\s*(?:Câu|Cau|Question)\s*\d+/i.test(x));
     chunks.forEach((body,i)=>blocks.push({option:'',body,sourceNo:i+1}));
   }
   return blocks.map((b,index)=>{
@@ -60,7 +60,7 @@ export function parseTexQuestions(source){
     if(!correct)reviewWarnings.push('Chưa xác định đáp án đúng');
     const clo=normalizeClo(b.option)||extractClo(b.body);if(!clo)reviewWarnings.push('Chưa nhận CLO');
     stem=stripClo(stem).replace(/^\s*(?:Câu|Cau|Question)\s*\d+\s*[\.:)]?\s*/i,'').trim();
-    return {sourceNo,body:stem,choices:KEYS.map(k=>choices.find(x=>x.key===k)||{key:k,text:''}),correct,clo,points:1,reviewWarnings,conflicts:[],format:'tex',answerSource:correct?'TeX':'',cloSource:clo?'TeX':''};
+    return {sourceNo,sourceRegion:`Câu ${sourceNo}\n${b.option}\n${b.body}`,body:stem,choices:KEYS.map(k=>choices.find(x=>x.key===k)||{key:k,text:''}),correct,clo,points:1,reviewWarnings,conflicts:[],format:'tex',answerSource:correct?'TeX':'',cloSource:clo?'TeX':''};
   });
 }
 
@@ -126,13 +126,14 @@ export async function parseDocxQuestions(file){
     for(const k of KEYS)if(!current.choices.some(x=>x.key===k))current.choices.push({key:k,text:'',red:false,underline:false,bold:false});
     current.choices.sort((a,b)=>KEYS.indexOf(a.key)-KEYS.indexOf(b.key));
     if(current.choices.some(x=>!x.text))current.reviewWarnings.push('Có lựa chọn trống');
+    current.sourceRegion=word.sourceText(current.rawParagraphs.join('\n'));current.sourceImages=word.sourceImages(current.rawParagraphs.join('\n'));delete current.rawParagraphs;
     current.bodyHtml=word.toHtml(current.body);current.choices=current.choices.map(x=>({...x,html:word.toHtml(x.text)}));
     current.reviewWarnings=uniqueMessages(current.reviewWarnings);out.push(current);current=null;lastChoice=null;explicitAnswer='';
   };
   for(const p of paragraphs){
     let s=p.text;const q=s.match(/^\s*(?:Câu|Cau|Question)\s*(\d+)\s*[\.:)]?\s*(.*)$/i);
-    if(q){finish();const clo=extractClo(s);current={sourceNo:Number(q[1])||out.length+1,body:stripClo(q[2]||''),choices:[],correct:'',clo,points:1,reviewWarnings:[...p.warnings],conflicts:[],format:'docx',hasWordMath:p.hasWordMath,answerSource:'',cloSource:clo?'Word':''};continue;}
-    if(!current)continue;current.reviewWarnings.push(...p.warnings);if(p.hasWordMath)current.hasWordMath=true;
+    if(q){finish();const clo=extractClo(s);current={sourceNo:Number(q[1])||out.length+1,body:stripClo(q[2]||''),choices:[],correct:'',clo,points:1,rawParagraphs:[s],reviewWarnings:[...p.warnings],conflicts:[],format:'docx',hasWordMath:p.hasWordMath,answerSource:'',cloSource:clo?'Word':''};continue;}
+    if(!current)continue;current.rawParagraphs.push(s);current.reviewWarnings.push(...p.warnings);if(p.hasWordMath)current.hasWordMath=true;
     const ans=s.match(/^\s*(?:Đáp\s*án|Dap\s*an|Answer)\s*[:\-]\s*([A-D])\b/i);if(ans){explicitAnswer=ans[1].toUpperCase();continue;}
     const c=s.match(/^\s*([A-D])\s*[\.)\:\-]\s*(.*)$/i);
     if(c){const key=c[1].toUpperCase(),raw=c[2]||'';const foundClo=extractClo(raw);if(!current.clo&&foundClo){current.clo=foundClo;current.cloSource='Word';}current.choices.push({key,text:stripClo(raw),red:p.red,underline:p.underline,bold:p.bold});lastChoice=current.choices[current.choices.length-1];continue;}
