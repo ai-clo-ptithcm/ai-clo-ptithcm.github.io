@@ -7,6 +7,12 @@ export async function renderSessions(ctx){
   const canManageAssigned=hasPermission(profile,membership,'manage_sessions');
   const canCreateSession=hasPermission(profile,rawMembership||membership,'manage_sessions');
   const editable=exam.status==='draft';
+  if(/^MID-\d{6}$/.test(exam.code)){
+    const s=sessions[0];
+    if(!s||sessions.length!==1){host.textContent='Cấu hình bài kiểm tra không hợp lệ. Liên hệ Admin.';return;}
+    host.innerHTML=`<div class="card"><div class="card-title">Thời gian kiểm tra</div><p>${formatDateTime(s.starts_at)} → ${formatDateTime(s.ends_at)}</p><p>Thời lượng: ${s.duration_minutes} phút</p>${editable&&canManageAssigned?'<button class="btn btn-primary" data-edit-time>Chỉnh thời gian</button>':''}</div>`;
+    host.querySelector('[data-edit-time]')?.addEventListener('click',()=>sessionModal(exam.id,reload,s,true));return;
+  }
   host.innerHTML=`<div class="card"><div class="toolbar"><div><div class="card-title">Ca thi & phòng thi</div><div class="muted">${editable?'Có thể chỉnh tên ca, thời gian, thời lượng và phòng thi trước khi Chốt kỳ thi.':'Kỳ thi đã chốt: thông tin ca/phòng đang được khóa.'}</div></div>${editable&&canCreateSession?'<button class="btn btn-primary" data-add-session>Thêm ca thi</button>':''}</div>${!editable?'<div class="alert alert-info" style="margin-top:12px">Muốn sửa cấu trúc ca/phòng, hãy dùng “Mở lại chỉnh sửa” trước khi có sinh viên bắt đầu làm bài.</div>':''}${sessions.length?sessions.map(s=>sessionCard(s,editable&&canManageAssigned)).join(''):'<div class="empty-state">Chưa có ca thi trong phạm vi được phân công.</div>'}</div>`;
   host.querySelector('[data-add-session]')?.addEventListener('click',()=>sessionModal(exam.id,reload));
   host.querySelectorAll('[data-edit-session]').forEach(b=>b.addEventListener('click',()=>sessionModal(exam.id,reload,sessions.find(s=>s.id===b.dataset.editSession))));
@@ -27,11 +33,11 @@ function inputLocal(value){
   return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
 }
 
-function sessionModal(examId,reload,current=null){
+function sessionModal(examId,reload,current=null,simple=false){
   const editing=!!current;
   let start,end;
   if(editing){start=new Date(current.starts_at);end=new Date(current.ends_at);}else{start=new Date(Date.now()+3600000);start.setMinutes(Math.ceil(start.getMinutes()/15)*15,0,0);end=new Date(start.getTime()+60*60000);}
-  openModal({title:editing?'Sửa ca thi':'Thêm ca thi',body:`<form id="session-form" class="stack"><div class="field"><label>Tên ca</label><input class="input" name="name" value="${escapeHtml(current?.name||'')}" placeholder="Ca 1" required></div><div class="form-grid"><div class="field"><label>Bắt đầu</label><input class="input" type="datetime-local" name="starts_at" value="${inputLocal(start)}" required></div><div class="field"><label>Kết thúc</label><input class="input" type="datetime-local" name="ends_at" value="${inputLocal(end)}" required></div><div class="field"><label>Thời gian làm (phút)</label><input class="input" type="number" name="duration_minutes" min="1" max="600" value="${Number(current?.duration_minutes||60)}" required></div></div><div class="field"><label>Hướng dẫn (tùy chọn)</label><textarea class="textarea" name="instructions_html">${escapeHtml(current?.instructions_html||'')}</textarea></div></form>`,footer:`<button class="btn btn-secondary" data-cancel>Hủy</button><button class="btn btn-primary" data-save>${editing?'Lưu thay đổi':'Lưu ca thi'}</button>`,onMount(modal){
+  openModal({title:simple?'Chỉnh thời gian kiểm tra':editing?'Sửa ca thi':'Thêm ca thi',body:`<form id="session-form" class="stack">${simple?`<input type="hidden" name="name" value="${escapeHtml(current.name)}">`:`<div class="field"><label>Tên ca</label><input class="input" name="name" value="${escapeHtml(current?.name||'')}" placeholder="Ca 1" required></div>`}<div class="form-grid"><div class="field"><label>Bắt đầu</label><input class="input" type="datetime-local" name="starts_at" value="${inputLocal(start)}" required></div><div class="field"><label>Kết thúc</label><input class="input" type="datetime-local" name="ends_at" value="${inputLocal(end)}" required></div><div class="field"><label>Thời gian làm (phút)</label><input class="input" type="number" name="duration_minutes" min="1" max="600" value="${Number(current?.duration_minutes||60)}" required></div></div><div class="field"><label>Hướng dẫn (tùy chọn)</label><textarea class="textarea" name="instructions_html">${escapeHtml(current?.instructions_html||'')}</textarea></div></form>`,footer:`<button class="btn btn-secondary" data-cancel>Hủy</button><button class="btn btn-primary" data-save>${editing?'Lưu thay đổi':'Lưu ca thi'}</button>`,onMount(modal){
     modal.querySelector('[data-cancel]').onclick=closeModal;
     modal.querySelector('[data-save]').onclick=async e=>{
       const form=modal.querySelector('#session-form');if(!form.reportValidity())return;
