@@ -1,3 +1,4 @@
+import { readWordContent } from './word-content.js';
 import { addQuestion } from '../../services/papers.js';
 import { storageService } from '../../services/storage.js';
 import { readFirstSheet,pick } from '../../services/spreadsheet.js';
@@ -112,7 +113,9 @@ function chooseMarkedAnswer(current,explicitAnswer){
 export async function parseDocxQuestions(file){
   const JSZip=await ensureJSZip(),zip=await JSZip.loadAsync(await file.arrayBuffer()),entry=zip.file('word/document.xml');if(!entry)throw new Error('DOCX không có word/document.xml.');
   const xml=await entry.async('text'),doc=new DOMParser().parseFromString(xml,'application/xml');
-  const paragraphs=[...doc.getElementsByTagName('*')].filter(x=>x.localName==='p').map(paragraphInfo).filter(x=>x.text);
+  if(doc.getElementsByTagName('parsererror').length)throw new Error('XML Word không hợp lệ.');
+  const word=await readWordContent(zip,doc);
+  const paragraphs=[...doc.getElementsByTagName('*')].filter(x=>x.localName==='p').map(p=>({...paragraphInfo(p),...word.paragraph(p)})).filter(x=>x.text);
   const out=[];let current=null,lastChoice=null,explicitAnswer='';
   const finish=()=>{
     if(!current)return;
@@ -123,12 +126,13 @@ export async function parseDocxQuestions(file){
     for(const k of KEYS)if(!current.choices.some(x=>x.key===k))current.choices.push({key:k,text:'',red:false,underline:false,bold:false});
     current.choices.sort((a,b)=>KEYS.indexOf(a.key)-KEYS.indexOf(b.key));
     if(current.choices.some(x=>!x.text))current.reviewWarnings.push('Có lựa chọn trống');
+    current.bodyHtml=word.toHtml(current.body);current.choices=current.choices.map(x=>({...x,html:word.toHtml(x.text)}));
     current.reviewWarnings=uniqueMessages(current.reviewWarnings);out.push(current);current=null;lastChoice=null;explicitAnswer='';
   };
   for(const p of paragraphs){
     let s=p.text;const q=s.match(/^\s*(?:Câu|Cau|Question)\s*(\d+)\s*[\.:)]?\s*(.*)$/i);
-    if(q){finish();const clo=extractClo(s);current={sourceNo:Number(q[1])||out.length+1,body:stripClo(q[2]||''),choices:[],correct:'',clo,points:1,reviewWarnings:[],conflicts:[],format:'docx',hasWordMath:p.hasWordMath,answerSource:'',cloSource:clo?'Word':''};continue;}
-    if(!current)continue;if(p.hasWordMath)current.hasWordMath=true;
+    if(q){finish();const clo=extractClo(s);current={sourceNo:Number(q[1])||out.length+1,body:stripClo(q[2]||''),choices:[],correct:'',clo,points:1,reviewWarnings:[...p.warnings],conflicts:[],format:'docx',hasWordMath:p.hasWordMath,answerSource:'',cloSource:clo?'Word':''};continue;}
+    if(!current)continue;current.reviewWarnings.push(...p.warnings);if(p.hasWordMath)current.hasWordMath=true;
     const ans=s.match(/^\s*(?:Đáp\s*án|Dap\s*an|Answer)\s*[:\-]\s*([A-D])\b/i);if(ans){explicitAnswer=ans[1].toUpperCase();continue;}
     const c=s.match(/^\s*([A-D])\s*[\.)\:\-]\s*(.*)$/i);
     if(c){const key=c[1].toUpperCase(),raw=c[2]||'';const foundClo=extractClo(raw);if(!current.clo&&foundClo){current.clo=foundClo;current.cloSource='Word';}current.choices.push({key,text:stripClo(raw),red:p.red,underline:p.underline,bold:p.bold});lastChoice=current.choices[current.choices.length-1];continue;}
