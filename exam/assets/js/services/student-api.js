@@ -12,7 +12,7 @@ async function request(action,payload={},withToken=true){
   if(withToken&&token) headers['X-Exam-Token']=token;
   const res=await fetch(endpoint(),{method:'POST',headers,body:JSON.stringify({action,...payload})});
   const data=await res.json().catch(()=>({}));
-  if(!res.ok||data?.error) throw new Error(data?.error||`API ${res.status}`);
+  if(!res.ok||data?.error) throw Object.assign(new Error(data?.error||`API ${res.status}`),{status:res.status,code:data?.code});
   if(data?.token) setToken(data.token);
   return data;
 }
