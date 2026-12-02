@@ -29,6 +29,6 @@ export function expandScopedMembership(membership){
   const expanded=[...new Set(raw.flatMap(x=>{const s=String(x);return s.includes('@')?[s,s.split('@')[0]]:[s];}))];
   return {...membership,raw_permissions:raw,permissions:expanded};
 }
-export function canCreateExam(profile){return isSystemAdmin(profile);}
+export function canCreateExam(profile){return !!profile?.active&&['admin','teacher'].includes(profile.system_role);}
 export function roleLabel(role){return ({admin:'Admin',exam_officer:'Khảo thí',teacher:'Giảng viên (thời vụ)',proctor:'Giám thị (thời vụ)'})[role]||role||'—';}
 export function examRoleLabel(role){return ({owner:'Chủ kỳ thi',manager:'Khảo thí / quản lý',author:'Giảng viên / ra đề',proctor:'Giám thị',viewer:'Chỉ xem'})[role]||role||'—';}

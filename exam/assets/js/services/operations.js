@@ -4,8 +4,9 @@ const FN='exam-operations';
 const call=(action,payload={})=>invokeFunction(FN,{action,...payload});
 
 export const operations={
+  createMidterm:(payload)=>call('create-midterm',payload),
   importRoster:(examId,rows)=>call('import-roster',{examId,rows}),
-  generateCodes:(examId,studentIds=[])=>call('generate-codes',{examId,studentIds}),
+  generateCodes:(examId,studentIds=[],mode='random')=>call('generate-codes',{examId,studentIds,mode}),
   transferDevice:(attemptId)=>call('transfer-device',{attemptId}),
   lockAttempt:(attemptId,reason='')=>call('lock-attempt',{attemptId,reason}),
   unlockAttempt:(attemptId)=>call('unlock-attempt',{attemptId}),

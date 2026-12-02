@@ -8,13 +8,10 @@ export function staffShell({profile,active='home',content,title='AI-CLO EXAM',ex
   return `<div class="app-shell">
     <aside class="sidebar">
       <div class="sidebar-brand">AI-CLO <span>EXAM</span></div>
-      <nav class="sidebar-nav" aria-label="Điều hướng chính" data-nav-count="${adminNav?6:5}">
-        ${navItem('#/','Tổng quan','⌂',active==='home')}
-        ${navItem('#/exams','Kỳ thi','▣',active==='exams'||active==='exam')}
-        ${examId?navItem(`#/exam/${examId}/live`,'LIVE','●',active==='live'):navItem('#/exams','LIVE','●',active==='live')}
-        ${examId?navItem(`#/exam/${examId}/results`,'Kết quả','▤',active==='results'):navItem('#/exams','Kết quả','▤',active==='results')}
+      <nav class="sidebar-nav" aria-label="Điều hướng chính" data-nav-count="${adminNav?3:2}">
+        ${navItem('#/exams','Bài kiểm tra','▣',active==='exams'||active==='exam')}
         ${adminNav}
-        ${navItem('#/student','Thi SV','▶',active==='student')}
+        ${navItem('#/student','Sinh viên','▶',active==='student')}
       </nav>
       <div class="sidebar-footer">
         <div class="sidebar-user-name">${escapeHtml(profile?.full_name||'')}</div>
