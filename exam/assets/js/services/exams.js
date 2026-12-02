@@ -18,11 +18,12 @@ export async function createExam(payload,userId){
   fail(error);return data;
 }
 
-export async function updateExam(examId,patch){
+export async function updateExam(examId,patch,{draftOnly=false}={}){
   const allowed=['name','subject_group','subject_name','academic_year','semester','score_visibility','retention_days'];
   const row=Object.fromEntries(Object.entries(patch||{}).filter(([key])=>allowed.includes(key)));
   if(!Object.keys(row).length)throw new Error('Không có nội dung cần cập nhật.');
-  const {data,error}=await supabase.from('exams').update(row).eq('id',examId).select().single();
+  let query=supabase.from('exams').update(row).eq('id',examId);if(draftOnly)query=query.eq('status','draft');
+  const {data,error}=await query.select().single();
   fail(error);return data;
 }
 
