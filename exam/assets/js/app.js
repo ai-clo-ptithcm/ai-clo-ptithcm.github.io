@@ -72,8 +72,8 @@ async function renderRoute(route){
     if(route.name==='staff'){navigate('/');return;}
 
     if(route.name==='home'){
-      const {renderDashboard}=await featureLoaders.dashboard();
-      await renderDashboard(root,profile);
+      const {renderExamList}=await featureLoaders.exams();
+      await renderExamList(root,profile);
     }else if(route.name==='exams'){
       const {renderExamList}=await featureLoaders.exams();
       await renderExamList(root,profile);

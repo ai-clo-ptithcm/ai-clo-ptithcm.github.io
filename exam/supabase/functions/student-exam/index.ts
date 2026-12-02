@@ -1,4 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2.116.0";
+import { midtermPin,credentialHash,constantEqual } from "../_shared/midterm.ts";
 
 const SUPABASE_URL=Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -32,11 +33,12 @@ function safeIp(req:Request){return (req.headers.get('cf-connecting-ip')||req.he
 async function loginRateKey(req:Request,studentCode:string){return sha256(`${safeIp(req)}|${studentCode}`);}
 async function enforceLoginRate(req:Request,studentCode:string){
   const key=await loginRateKey(req,studentCode);const since=new Date(Date.now()-10*60_000).toISOString();
-  const {count}=await supabase.from('student_login_failures').select('id',{count:'exact',head:true}).eq('key_hash',key).gte('created_at',since);
+  const {count,error}=await supabase.from('student_login_failures').select('id',{count:'exact',head:true}).eq('key_hash',key).gte('created_at',since);
+  if(error)throw error;
   if((count||0)>=10) throw Object.assign(new Error('Có quá nhiều lần đăng nhập sai. Vui lòng liên hệ giám thị.'),{status:429});
   return key;
 }
-async function markLoginFailure(key:string){await supabase.from('student_login_failures').insert({key_hash:key});}
+async function markLoginFailure(key:string){const {error}=await supabase.from('student_login_failures').insert({key_hash:key});if(error)throw error;}
 async function clearLoginFailures(key:string){await supabase.from('student_login_failures').delete().eq('key_hash',key);}
 
 async function findPaperVersion(sessionId:string){
@@ -68,20 +70,39 @@ async function authenticate(req:Request){
   const {data:session,error}=await supabase.from('attempt_sessions').select('*').eq('token_hash',hash).is('revoked_at',null).maybeSingle();
   if(error)throw error;if(!session)throw Object.assign(new Error('Phiên thi đã hết hiệu lực.'),{status:401});
   const {data:attempt,error:aErr}=await supabase.from('exam_attempts').select('*').eq('id',session.attempt_id).single();if(aErr)throw aErr;
+  const scope=await supabase.from('exam_students').select('active,exams!inner(code,status)').eq('id',attempt.exam_student_id).single();
+  if(scope.error)throw scope.error;
+  const exam=(scope.data as any)?.exams;
+  if(midtermPin(exam?.code)&&(!scope.data.active||!['ready','live'].includes(exam.status)))throw Object.assign(new Error('Tài khoản kiểm tra đã hết hiệu lực.'),{status:410});
   await supabase.from('attempt_sessions').update({last_seen_at:new Date().toISOString()}).eq('id',session.id);
   return {attempt,attemptSession:session};
 }
 
 async function login(req:Request,body:any){
-  const studentCode=normalize(body.studentCode),accessCode=normalize(body.accessCode),deviceId=String(body.deviceId||'');
-  if(!studentCode||!accessCode) return json(req,{error:'Vui lòng nhập MSSV và mã thi.'},400);
+  const studentCode=normalize(body.studentCode),accessCode=String(body.accessCode??'').trim(),pin=String(body.pin??'').trim(),deviceId=String(body.deviceId||'');
+  if(!studentCode||!accessCode||studentCode.length>100||accessCode.length>128||(pin&&!/^\d{6}$/.test(pin))) return json(req,{error:'Kiểm tra MSSV, PIN và mật khẩu.'},400);
   const rateKey=await enforceLoginRate(req,studentCode);
-  const {data:candidates,error}=await supabase.from('exam_students').select('*').eq('student_code',studentCode).eq('active',true);
-  if(error)throw error;
-  if(!candidates?.length){await markLoginFailure(rateKey);return json(req,{error:'MSSV hoặc mã thi không đúng.'},401);}
-  const ids=candidates.map(x=>x.id);const inputHash=await sha256(accessCode);
+  let examIds:string[]=[];
+  if(pin){
+    const e=await supabase.from('exams').select('id').eq('code','MID-'+pin).eq('exam_type','midterm').in('status',['ready','live']).maybeSingle();if(e.error)throw e.error;
+    if(e.data)examIds=[e.data.id];
+  }else{
+    const e=await supabase.from('exam_students').select('exam_id,exams!inner(code)').eq('student_code',studentCode).eq('active',true);
+    if(e.error)throw e.error;
+    examIds=(e.data||[]).filter((x:any)=>x.exams?.code&&!midtermPin(x.exams.code)).map((x:any)=>x.exam_id);
+  }
+  if(!examIds.length){await markLoginFailure(rateKey);return json(req,{error:'PIN, MSSV hoặc mật khẩu không đúng.'},401);}
+  const {data:candidates,error}=await supabase.from('exam_students').select('*').eq('student_code',studentCode).eq('active',true).in('exam_id',examIds);if(error)throw error;
+  if(!candidates?.length){await markLoginFailure(rateKey);return json(req,{error:'PIN, MSSV hoặc mật khẩu không đúng.'},401);}
+  const ids=candidates.map(x=>x.id);
   const {data:codes,error:cErr}=await supabase.from('exam_student_codes').select('*').in('exam_student_id',ids);if(cErr)throw cErr;
-  const matched=codes?.find(c=>c.code_hash===inputHash);const student=candidates.find(x=>x.id===matched?.exam_student_id);
+  let student:any=null;
+  for(const candidate of candidates){
+    const code=codes?.find(x=>x.exam_student_id===candidate.id);
+    if(!code)continue;
+    const hash=pin?await credentialHash(candidate.id,accessCode):await sha256(normalize(accessCode));
+    if(constantEqual(String(code.code_hash),hash)){student=candidate;break;}
+  }
   if(!student){await markLoginFailure(rateKey);return json(req,{error:'MSSV hoặc mã thi không đúng.'},401);}
   await clearLoginFailures(rateKey);
   if(student.locked) return json(req,{error:student.locked_reason||'Tài khoản dự thi đang bị khóa. Vui lòng liên hệ giám thị.'},423);
@@ -90,6 +111,7 @@ async function login(req:Request,body:any){
     supabase.from('exam_sessions').select('*').eq('id',student.session_id).single(),
     supabase.from('exam_rooms').select('*').eq('id',student.room_id).single()
   ]);if(eErr)throw eErr;if(sErr)throw sErr;if(rErr)throw rErr;
+  if(midtermPin(exam.code)&&(!pin||midtermPin(exam.code)!==pin||!['ready','live'].includes(exam.status)||Date.now()>=Date.parse(session.ends_at)))return json(req,{error:'Tài khoản kiểm tra đã hết hiệu lực hoặc chưa được mở.'},410);
   if(exam.status==='archived')return json(req,{error:'Kỳ thi đã lưu trữ.'},410);
   const {data:attempts,error:aErr}=await supabase.from('exam_attempts').select('*').eq('exam_student_id',student.id).order('created_at',{ascending:false}).limit(1);if(aErr)throw aErr;
   let attempt=attempts?.[0]||null;
@@ -197,7 +219,7 @@ async function recordEvent(req:Request,body:any){
 }
 
 async function submit(req:Request,auto=false){
-  const {attempt}=await authenticate(req);if(attempt.status==='submitted')return json(req,{status:'submitted',score:attempt.score});if(!['in_progress','locked','expired'].includes(attempt.status))return json(req,{error:'Bài thi chưa thể nộp.'},409);
+  const {attempt}=await authenticate(req);if(attempt.status==='submitted'){const ctx=await contextFromAttempt(attempt);const show=ctx.exam.score_visibility==='immediate'||(ctx.exam.score_visibility==='after_close'&&ctx.exam.status==='closed');return json(req,{status:'submitted',score:show?attempt.score:null,scoreVisible:show});}if(!['in_progress','locked','expired'].includes(attempt.status))return json(req,{error:'Bài thi chưa thể nộp.'},409);
   const {data:aqs,error:qErr}=await supabase.from('attempt_questions').select('id,question_version_id').eq('attempt_id',attempt.id);if(qErr)throw qErr;
   const ids=(aqs||[]).map(x=>x.id),qvIds=(aqs||[]).map(x=>x.question_version_id);
   const [{data:answers,error:aErr},{data:qvs,error:vErr}]=await Promise.all([
@@ -224,14 +246,14 @@ Deno.serve(async(req:Request)=>{
   if(req.method!=='POST')return json(req,{error:'Method not allowed'},405);
   try{
     const body=await req.json().catch(()=>({}));const action=String(body.action||'');
-    if(action==='login')return login(req,body);
-    if(action==='resume')return resume(req);
-    if(action==='start')return start(req);
-    if(action==='question')return question(req,body);
-    if(action==='save-answer')return saveAnswer(req,body);
-    if(action==='heartbeat')return heartbeat(req,body);
-    if(action==='event')return recordEvent(req,body);
-    if(action==='submit')return submit(req,false);
+    if(action==='login')return await login(req,body);
+    if(action==='resume')return await resume(req);
+    if(action==='start')return await start(req);
+    if(action==='question')return await question(req,body);
+    if(action==='save-answer')return await saveAnswer(req,body);
+    if(action==='heartbeat')return await heartbeat(req,body);
+    if(action==='event')return await recordEvent(req,body);
+    if(action==='submit')return await submit(req,false);
     return json(req,{error:'Action không hợp lệ.'},400);
   }catch(error){console.error(error);const status=Number((error as any)?.status||500);return json(req,{error:status>=500?'Máy chủ đang gặp lỗi. Vui lòng báo giám thị.':String((error as any)?.message||'Có lỗi xảy ra.')},status);}
 });

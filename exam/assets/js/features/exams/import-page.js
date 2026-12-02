@@ -1,4 +1,5 @@
 import { getPaperWorkspace,addQuestion } from '../../services/papers.js';
+import { invokeFunction } from '../../core/supabase.js';
 import { storageService } from '../../services/storage.js';
 import { readFirstSheet,pick } from '../../services/spreadsheet.js';
 import { mountRichEditor } from '../../components/rich-editor.js';
@@ -87,9 +88,11 @@ function mergeExcel(rows,answerRows){
 
 function structuralErrors(q){
   const out=[];
-  if(!plain(q.bodyHtml))out.push('Thiếu nội dung câu hỏi');
-  if((q.choices||[]).some(x=>!plain(x.html)))out.push('Có lựa chọn trống');
+  if(!plain(q.bodyHtml)&&!/<(?:img|math)\b/i.test(q.bodyHtml||''))out.push('Thiếu nội dung câu hỏi');
+  if((q.choices||[]).some(x=>!plain(x.html)&&!/<(?:img|math)\b/i.test(x.html||'')))out.push('Có lựa chọn trống');
   if(!KEYS.includes(q.correct))out.push('Chưa chọn đáp án đúng');
+  if(!Number.isFinite(q.points)||q.points<=0)out.push('Điểm phải lớn hơn 0');
+  if(q.format==='ai'&&!q.reviewApproved)out.push('Cần xác nhận kết quả nhận diện AI');
   return out;
 }
 function reviewNotices(q){return unique([...(q.reviewWarnings||[]),...(q.conflicts||[]).map(x=>x.message)]);}
@@ -179,6 +182,7 @@ export async function renderQuestionImportPage(ctx){
         <div class="field"><label>1. File đề Word / TeX</label><input class="input" data-source-file type="file" accept=".docx,.tex"><div class="muted">DOCX hoặc TEX.</div></div>
         <div class="field"><label>2. File Excel đáp án / CLO <span class="muted">(tùy chọn)</span></label><input class="input" data-answer-file type="file" accept=".xlsx,.xls,.csv"><div class="muted">Cột: Câu | Đáp án | CLO. CLO được phép để trống.</div></div>
       </div>
+      <details class="card" style="margin-top:12px"><summary>AI hỗ trợ khi bộ đọc Word / TeX không nhận diện được</summary><div class="stack" style="margin-top:10px"><p class="muted">Chỉ gửi đoạn đề khó đọc hoặc ảnh chụp đề; không gửi danh sách sinh viên. AI chỉ tạo bản nháp cần duyệt, không tự đoán đáp án.</p><div class="field"><label>Đoạn đề / LaTeX cần nhận diện</label><textarea class="textarea" data-ai-text maxlength="24000" rows="5"></textarea></div><div class="field"><label>Ảnh chụp đề (tùy chọn, tối đa 2 MB)</label><input class="input" type="file" accept="image/png,image/jpeg,image/webp" data-ai-image></div><div class="row wrap"><button class="btn btn-secondary" data-ai-read-source type="button">Lấy nội dung TeX đã chọn</button><button class="btn btn-primary" data-ai-recognize type="button">Nhận diện bằng Gemini</button></div><div class="muted" data-ai-status></div></div></details>
       <div class="row wrap" style="margin-top:10px"><button class="btn btn-secondary" data-filter="all">Tất cả</button><button class="btn btn-secondary" data-filter="warning">Cần xem lại</button><button class="btn btn-secondary" data-review>Rà soát đề</button><span class="muted" data-summary>Chưa có câu hỏi.</span></div>
       <div data-global-review></div><div data-matrix style="margin-top:8px"></div>
     </div>
@@ -252,7 +256,7 @@ export async function renderQuestionImportPage(ctx){
   const sourceInput=host.querySelector('[data-source-file]');
   if(sourceInput)sourceInput.onchange=async e=>{
     sourceFile=e.target.files?.[0]||null;if(!sourceFile)return;
-    sourceFileName=sourceFile.name;if(confirmBtn)confirmBtn.disabled=true;if(globalReview)globalReview.innerHTML='<div class="alert">Đang phân tích file đề…</div>';
+    rows=[];answerFile=null;answerFileName='';const answerField=host.querySelector('[data-answer-file]');if(answerField)answerField.value='';filter='all';renderRows();sourceFileName=sourceFile.name;saveDraft();if(confirmBtn)confirmBtn.disabled=true;if(globalReview)globalReview.innerHTML='<div class="alert">Đang phân tích file đề…</div>';
     try{
       const ext=sourceFile.name.toLowerCase().split('.').pop(),parsed=ext==='tex'?parseTexQuestions(await sourceFile.text()):ext==='docx'?await parseDocxQuestions(sourceFile):[];
       if(!parsed.length)throw new Error('Không tìm thấy câu hỏi trong file đề.');
@@ -262,6 +266,42 @@ export async function renderQuestionImportPage(ctx){
       filter='all';renderRows();saveDraft();
     }catch(err){if(globalReview)globalReview.innerHTML=`<div class="alert alert-danger">${escapeHtml(errorMessage(err))}</div>`;toast(errorMessage(err),'error',6000);}
   };
+
+  const aiText=host.querySelector('[data-ai-text]'),aiImage=host.querySelector('[data-ai-image]'),aiStatus=host.querySelector('[data-ai-status]'),aiBtn=host.querySelector('[data-ai-recognize]');
+  host.querySelector('[data-ai-read-source]')?.addEventListener('click',async()=>{
+    if(!sourceFile||!sourceFile.name.toLowerCase().endsWith('.tex'))return toast('Chỉ hỗ trợ lấy nội dung TeX trực tiếp. Với Word, hãy dán đoạn khó hoặc chụp ảnh.','info');
+    const content=await sourceFile.text();if(content.length>24000)return toast('File dài: hãy dán riêng đoạn cần nhận diện (tối đa 24.000 ký tự).','error');
+    aiText.value=content;
+  });
+  const imageData=file=>new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error('Không đọc được ảnh.'));
+    reader.onload=()=>resolve({mimeType:file.type,data:String(reader.result).split(',')[1]});
+    reader.readAsDataURL(file);
+  });
+  aiBtn?.addEventListener('click',async()=>{
+    const source=aiText.value.trim(),file=aiImage.files?.[0];
+    if(!source&&!file)return toast('Hãy dán đoạn đề hoặc chọn ảnh.','error');
+    if(source.length>24000||file&&(file.size>2*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)))return toast('Đoạn đề hoặc ảnh vượt giới hạn hỗ trợ.','error');
+    if(!await confirmDialog({title:'Gửi nội dung đề cho Gemini',message:'Đoạn đề / ảnh này sẽ được gửi tới Gemini để nhận diện. Không gửi dữ liệu sinh viên. Kết quả phải được đối chiếu trước khi nhập.',confirmText:'Nhận diện'}))return;
+    setBusy(aiBtn,true,'Đang nhận diện…');aiStatus.textContent='Đang xử lý đoạn đề…';
+    try{
+      const data=await invokeFunction('exam-operations',{action:'recognize-questions',examId:exam.id,sessionId,text:source,image:file?await imageData(file):null});
+      if(!data.questions?.length)throw new Error('Không có câu hỏi nhận diện được.');
+      const incoming=data.questions.map(fromParsed);
+      // Preserve the current parsed draft, including original figures and choices.
+      // For matching question numbers replace only after explicit approval.
+      const existing=new Set(rows.map(q=>Number(q.sourceNo))),overlap=incoming.filter(q=>existing.has(q.sourceNo));
+      if(overlap.length&&!await confirmDialog({title:'Câu trùng số thứ tự',message:'AI nhận diện '+overlap.length+' câu có cùng số với bản nháp. Thay các câu đó bằng bản AI? Hình/bảng gốc của các câu bị thay có thể cần chèn lại.',confirmText:'Thay các câu trùng'})){
+        aiStatus.textContent='Đã hủy thay câu; bản nháp không thay đổi.';return;
+      }
+      const replaceNos=new Set(incoming.map(q=>q.sourceNo));
+      if(replaceNos.size!==incoming.length)throw new Error('AI trả về câu trùng số thứ tự; hãy gửi đoạn ngắn hơn.');
+      rows=[...rows.filter(q=>!replaceNos.has(Number(q.sourceNo))),...incoming].sort((a,b)=>a.sourceNo-b.sourceNo);
+      filter='all';renderRows();saveDraft();aiStatus.textContent='Đã nhận '+incoming.length+' câu. Cần kiểm tra và xác nhận từng câu AI.';
+      toast('Đã thêm bản nháp AI.','success');
+    }catch(e){aiStatus.textContent=errorMessage(e);toast(errorMessage(e),'error',6000);}finally{setBusy(aiBtn,false);}
+  });
 
   const answerInput=host.querySelector('[data-answer-file]');
   if(answerInput)answerInput.onchange=async e=>{
@@ -291,7 +331,7 @@ export async function renderQuestionImportPage(ctx){
         const q=selected[i];if(btn)btn.textContent=`Đang nhập ${i+1}/${selected.length}…`;
         const body=await sanitizeHtml(q.bodyHtml||''),choices=[];
         for(const c of q.choices)choices.push({key:c.key,html:await sanitizeHtml(c.html||'')});
-        await addQuestion(ws.paper,ws.version,{code:null,group_id:null,group_version_id:null,body_html:body,choices,correct_key:q.correct,points:q.points,metadata:{shuffle_choices:true,clo_code:q.clo||null,import_source:sourceFileName||null,import_format:sourceFileName.toLowerCase().endsWith('.tex')?'tex':'docx',answer_source:q.answerSource||null,clo_source:q.cloSource||null,answer_file:answerFileName||null,source_question_no:q.sourceNo||null,review_approved:!!q.reviewApproved}},profile.id);
+        await addQuestion(ws.paper,ws.version,{code:null,group_id:null,group_version_id:null,body_html:body,choices,correct_key:q.correct,points:q.points,metadata:{shuffle_choices:true,clo_code:q.clo||null,import_source:sourceFileName||null,import_format:q.format==='ai'?'ai':sourceFileName.toLowerCase().endsWith('.tex')?'tex':'docx',answer_source:q.answerSource||null,clo_source:q.cloSource||null,answer_file:answerFileName||null,source_question_no:q.sourceNo||null,review_approved:!!q.reviewApproved}},profile.id);
       }
       saveUiState(draftKey,null);toast(`Đã nhập ${selected.length} câu vào đề.`,'success',5500);root.querySelector('[data-tab="paper"]')?.click();
     }catch(err){toast(errorMessage(err),'error',6500);setBusy(btn,false);}

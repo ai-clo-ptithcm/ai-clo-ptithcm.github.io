@@ -18,7 +18,7 @@ async function request(action,payload={},withToken=true){
 }
 
 export const studentApi={
-  login:(studentCode,accessCode,deviceId)=>request('login',{studentCode,accessCode,deviceId},false),
+  login:(studentCode,accessCode,deviceId,pin='')=>request('login',{studentCode,accessCode,deviceId,pin},false),
   resume:()=>request('resume'),
   start:()=>request('start'),
   getQuestion:(displayNo)=>request('question',{displayNo}),
