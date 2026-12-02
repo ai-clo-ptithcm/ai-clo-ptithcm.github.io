@@ -80,7 +80,7 @@ async function authenticate(req:Request){
 
 async function login(req:Request,body:any){
   const studentCode=normalize(body.studentCode),accessCode=String(body.accessCode??'').trim(),pin=String(body.pin??'').trim(),deviceId=String(body.deviceId||'');
-  if(!studentCode||!accessCode||studentCode.length>100||accessCode.length>128||(pin&&!/^\d{6}$/.test(pin))) return json(req,{error:'Kiểm tra MSSV, PIN và mật khẩu.'},400);
+  if(!deviceId||deviceId.length>128||!studentCode||!accessCode||studentCode.length>100||accessCode.length>128||(pin&&!/^\d{6}$/.test(pin))) return json(req,{error:'Kiểm tra MSSV, PIN và mật khẩu.'},400);
   const rateKey=await enforceLoginRate(req,studentCode);
   let examIds:string[]=[];
   if(pin){
@@ -126,14 +126,12 @@ async function login(req:Request,body:any){
   if(!attempt){
     const {data:newAttempt,error:newErr}=await supabase.from('exam_attempts').insert({exam_student_id:student.id,session_id:session.id,room_id:room.id,paper_version_id:paperInfo.version.id,status:'ready'}).select().single();if(newErr)throw newErr;attempt=newAttempt;
   }
-  const {data:activeSessions,error:asErr}=await supabase.from('attempt_sessions').select('*').eq('attempt_id',attempt.id).is('revoked_at',null);if(asErr)throw asErr;
-  const otherDevice=(activeSessions||[]).find(x=>x.device_id&&deviceId&&x.device_id!==deviceId);
-  if(otherDevice&&attempt.status==='in_progress'){
-    await supabase.from('attempt_events').insert({attempt_id:attempt.id,event_type:'device_change',payload:{blocked:true}});
-    return json(req,{error:'Bài thi đang hoạt động trên thiết bị khác. Hãy báo giám thị để được chuyển máy.',code:'DEVICE_TRANSFER_REQUIRED'},409);
-  }
-  if(activeSessions?.length) await supabase.from('attempt_sessions').update({revoked_at:new Date().toISOString()}).in('id',activeSessions.map(x=>x.id));
-  const token=await issueAttemptToken(attempt.id,deviceId,req.headers.get('user-agent')||'');
+  // Serialize token replacement in Postgres; no expiry based on heartbeat or IP.
+  const raw=randomToken(),hash=await sha256(raw);
+  const {data:issued,error:issueErr}=await supabase.rpc('exam_issue_single_session',{p_attempt_id:attempt.id,p_device_id:deviceId,p_token_hash:hash,p_user_agent:(req.headers.get('user-agent')||'').slice(0,512)});
+  if(issueErr)throw issueErr;
+  if(!issued)return json(req,{error:'Bài kiểm tra đang sử dụng trên thiết bị khác. Liên hệ giảng viên để chuyển máy.',code:'DEVICE_TRANSFER_REQUIRED'},409);
+  const token=raw;
   return json(req,{token,status:attempt.status,student:{studentCode:student.student_code,fullName:student.full_name,className:student.class_name},exam:{id:exam.id,name:exam.name,subjectName:exam.subject_name,type:exam.exam_type,status:exam.status,scoreVisibility:exam.score_visibility},session:{id:session.id,name:session.name,startsAt:session.starts_at,endsAt:session.ends_at,durationMinutes:session.duration_minutes},room:{id:room.id,name:room.name},attempt:{id:attempt.id,status:attempt.status,startedAt:attempt.started_at,deadlineAt:attempt.deadline_at,answeredCount:attempt.answered_count}});
 }
 

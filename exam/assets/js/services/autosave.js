@@ -20,7 +20,7 @@ export function createAutosaveQueue(attemptId){
     if(flushing||!navigator.onLine||!pending.length)return {pending:pending.length};
     flushing=true;
     try{
-      while(pending.length&&navigator.onLine){const item=pending[0];try{await studentApi.saveAnswer(item.attemptQuestionId,item.selectedKey,item.clientSeq);pending.shift();persist();}catch(e){break;}}
+      while(pending.length&&navigator.onLine){const item=pending[0];try{await studentApi.saveAnswer(item.attemptQuestionId,item.selectedKey,item.clientSeq);pending=pending.filter(x=>!(x.attemptQuestionId===item.attemptQuestionId&&x.clientSeq===item.clientSeq));persist();}catch(e){break;}}
     }finally{flushing=false;}
     return {pending:pending.length};
   };
