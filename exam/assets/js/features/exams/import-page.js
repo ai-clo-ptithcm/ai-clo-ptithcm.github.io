@@ -44,7 +44,7 @@ function fromParsed(q,index){
     reviewWarnings:cleanParserWarnings(q.reviewWarnings||q.warnings),
     conflicts:Array.isArray(q.conflicts)?q.conflicts:[],
     reviewApproved:!!q.reviewApproved,
-    format:q.format||''
+    format:q.format||'',sourceRegion:q.sourceRegion||'',sourceImages:q.sourceImages||[],aiOriginal:q.aiOriginal||null
   };
 }
 
@@ -106,12 +106,12 @@ function statusInfo(q){
 }
 
 function matrixHtml(rows){
-  const map=new Map();
+  const map=new Map();const total=rows.filter(x=>x.include).reduce((s,q)=>s+Math.max(0,Number(q.points)||0),0);
   for(const q of rows.filter(x=>x.include)){
     const key=q.clo||'Không gán CLO',v=map.get(key)||{count:0,points:0};
     v.count++;v.points+=Number(q.points||0);map.set(key,v);
   }
-  return `<div class="table-wrap"><table class="table"><thead><tr><th>CLO</th><th>Số câu</th><th>Tổng điểm</th></tr></thead><tbody>${[...map.entries()].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td>${v.count}</td><td>${Number(v.points.toFixed(2))}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="table-wrap"><table class="table"><thead><tr><th>CLO</th><th>Số câu</th><th>Trọng số</th><th>Tỷ trọng</th><th>Điểm tối đa /10</th></tr></thead><tbody>${[...map.entries()].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td>${v.count}</td><td>${Number(v.points.toFixed(2))}</td><td>${total?(100*v.points/total).toFixed(1):'—'}%</td><td>${total?(10*v.points/total).toFixed(2):'—'}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 function warningBox(q){
@@ -134,7 +134,7 @@ function cardShell(q,index){
         <div class="field" style="width:150px"><label style="min-height:20px">Đáp án đúng</label><select class="select" data-correct><option value="">-- Chọn --</option>${KEYS.map(k=>`<option value="${k}" ${q.correct===k?'selected':''}>${k}</option>`).join('')}</select><div class="muted" style="min-height:18px" data-answer-source>${q.answerSource?`Nguồn: ${escapeHtml(q.answerSource)}`:'&nbsp;'}</div></div>
       </div>
     </div>
-    <div data-warning-box>${warningBox(q)}</div>
+    <div data-warning-box>${warningBox(q)}</div>${q.aiOriginal?`<details><summary>Vùng gốc và nội dung trước AI</summary><pre style="white-space:pre-wrap">${escapeHtml(q.sourceRegion||'')}</pre><div class="question-card">${q.aiOriginal.bodyHtml}${q.aiOriginal.choices.map(c=>`<p>${c.key}. ${c.html}</p>`).join('')}</div><p>Đáp án trước AI: ${escapeHtml(q.aiOriginal.correct||'Chưa rõ')} · CLO: ${escapeHtml(q.aiOriginal.clo||'Chưa rõ')}</p></details>`:''}
     <div class="field"><label>Nội dung câu hỏi</label><div data-body-editor></div></div>
     <div class="form-grid">${KEYS.map(k=>`<div class="field"><label>Lựa chọn ${k}</label><div data-choice-editor="${k}"></div></div>`).join('')}</div>
     <details data-preview-wrap><summary>Xem trước câu hỏi</summary><div class="question-card" data-preview style="margin-top:10px"></div></details>
@@ -172,7 +172,7 @@ export async function renderQuestionImportPage(ctx){
   if(ws.version?.status!=='draft'){host.innerHTML='<div class="alert alert-warning">Phiên bản đề hiện tại đã khóa. Chỉ nhập hàng loạt vào bản nháp.</div>';return;}
 
   const draftKey=`question-import-page:${exam.id}:${sessionId}:${ws.version.id}`;
-  let rows=[],sourceFile=null,answerFile=null,sourceFileName='',answerFileName='',filter='all',persistTimer=null;
+  let autoBusy=false,rows=[],sourceFile=null,answerFile=null,sourceFileName='',answerFileName='',filter='all',persistTimer=null;
   const saved=loadUiState(draftKey,null);
 
   host.innerHTML=`<div class="stack">
@@ -180,11 +180,11 @@ export async function renderQuestionImportPage(ctx){
       <div class="toolbar"><div><div class="card-title">Nhập và duyệt câu hỏi</div><div class="muted">Chỉnh trực tiếp bằng rich editor. CLO là tùy chọn. Cảnh báo có thể được giảng viên xác nhận sau khi kiểm tra.</div></div><div class="row wrap"><button class="btn btn-secondary" data-go-paper>← Đề thi</button><button class="btn btn-secondary" data-save-draft>Lưu nháp</button><button class="btn btn-primary" data-confirm-import disabled>Xác nhận nhập đề</button></div></div>
       <div class="form-grid" style="margin-top:10px">
         <div class="field" ${simple?'hidden':''}><label>Ca thi</label><select class="select" data-session>${sessions.map(s=>`<option value="${s.id}" ${s.id===sessionId?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>
-        <div class="field"><label>1. File đề Word / TeX</label><input class="input" data-source-file type="file" accept=".docx,.tex"><div class="muted">DOCX hoặc TEX.</div></div>
+        <div class="field"><label>1. File đề Word / TeX</label><input class="input" data-source-file type="file" accept=".docx,.tex"><div class="muted">DOCX hoặc TEX. Tự nhận diện lại vùng thiếu A–D bằng Gemini.</div><label class="choice-row"><input type="checkbox" data-auto-ai checked> Tự động gửi vùng lỗi của đề cho Gemini</label><div class="muted" data-auto-progress></div></div>
         <div class="field"><label>2. File Excel đáp án / CLO <span class="muted">(tùy chọn)</span></label><input class="input" data-answer-file type="file" accept=".xlsx,.xls,.csv"><div class="muted">Cột: Câu | Đáp án | CLO. CLO được phép để trống.</div></div>
       </div>
       <details class="card" style="margin-top:12px"><summary>AI hỗ trợ khi bộ đọc Word / TeX không nhận diện được</summary><div class="stack" style="margin-top:10px"><p class="muted">Chỉ gửi đoạn đề khó đọc hoặc ảnh chụp đề; không gửi danh sách sinh viên. AI chỉ tạo bản nháp cần duyệt, không tự đoán đáp án.</p><div class="field"><label>Đoạn đề / LaTeX cần nhận diện</label><textarea class="textarea" data-ai-text maxlength="24000" rows="5"></textarea></div><div class="field"><label>Ảnh chụp đề (tùy chọn, tối đa 2 MB)</label><input class="input" type="file" accept="image/png,image/jpeg,image/webp" data-ai-image></div><div class="row wrap"><button class="btn btn-secondary" data-ai-read-source type="button">Lấy nội dung TeX đã chọn</button><button class="btn btn-primary" data-ai-recognize type="button">Nhận diện bằng Gemini</button></div><div class="muted" data-ai-status></div></div></details>
-      <div class="row wrap" style="margin-top:10px"><button class="btn btn-secondary" data-filter="all">Tất cả</button><button class="btn btn-secondary" data-filter="warning">Cần xem lại</button><button class="btn btn-secondary" data-review>Rà soát đề</button><span class="muted" data-summary>Chưa có câu hỏi.</span></div>
+      <div class="row wrap" style="margin-top:10px"><button class="btn btn-secondary" data-filter="all">Tất cả</button><button class="btn btn-secondary" data-filter="warning">Cần xem lại</button><button class="btn btn-secondary" data-filter="ai">AI đã xử lý</button><button class="btn btn-secondary" data-review>Rà soát đề</button><span class="muted" data-summary>Chưa có câu hỏi.</span></div>
       <div data-global-review></div><div data-matrix style="margin-top:8px"></div>
     </div>
     <div data-list></div>
@@ -200,14 +200,14 @@ export async function renderQuestionImportPage(ctx){
     const selected=rows.filter(x=>x.include),errors=selected.reduce((n,x)=>n+structuralErrors(x).length,0),reviews=selected.filter(x=>pendingNotices(x).length).length,total=selected.reduce((s,x)=>s+Number(x.points||0),0);
     summary.innerHTML=`Đang chọn <strong>${selected.length}</strong> câu · Tổng điểm <strong>${Number(total.toFixed(2))}</strong>${errors?` · <span class="text-danger">Lỗi cần sửa: <strong>${errors}</strong></span>`:''}${reviews?` · Cần kiểm tra: <strong>${reviews}</strong>`:''}`;
     matrix.innerHTML=selected.length?matrixHtml(rows):'';
-    confirmBtn.disabled=!selected.length;
+    confirmBtn.disabled=autoBusy||!selected.length;
   };
 
   const applyFilter=mode=>{
     filter=mode;
     list?.querySelectorAll('.import-page-question').forEach(card=>{
       const q=rows[Number(card.dataset.index)],needsReview=q&&(structuralErrors(q).length||pendingNotices(q).length);
-      card.style.display=mode==='all'||(mode==='warning'&&needsReview)?'':'none';
+      card.style.display=mode==='all'||(mode==='warning'&&needsReview)||(mode==='ai'&&q.format==='ai')?'':'none';
     });
     scheduleSave();
   };
@@ -255,6 +255,39 @@ export async function renderQuestionImportPage(ctx){
   host.querySelector('[data-review]')?.addEventListener('click',()=>{applyFilter('warning');const first=[...list.querySelectorAll('.import-page-question')].find(x=>x.style.display!=='none');if(first){first.scrollIntoView({block:'center'});toast('Đang hiển thị các câu cần xem lại.','info');}else toast('Không còn câu cần kiểm tra.','success');});
 
   const sourceInput=host.querySelector('[data-source-file]');
+  const autoProgress=host.querySelector('[data-auto-progress]');
+  async function autoRecognize(){
+    if(!host.querySelector('[data-auto-ai]')?.checked)return;
+    const candidates=rows.filter(q=>q.sourceRegion&&(structuralErrors(q).some(e=>/Thiếu nội dung|lựa chọn trống/.test(e))||q.reviewWarnings.some(w=>/Nhận được .*lựa chọn|chưa chuyển đổi|chưa hỗ trợ|MathType|OLE/.test(w))));
+    if(!candidates.length){autoProgress.textContent='Không có vùng cần AI nhận diện lại.';return;}
+    autoBusy=true;sourceInput.disabled=true;confirmBtn.disabled=true;
+    const answerInput=host.querySelector('[data-answer-file]'),manual=host.querySelector('[data-ai-recognize]');answerInput.disabled=true;manual.disabled=true;
+    let fixed=0,failed=0;
+    try{
+      for(let i=0;i<Math.min(15,candidates.length);i++){
+        const q=candidates[i];if(!host.contains(autoProgress))break;
+        autoProgress.textContent='AI đang nhận diện câu '+q.sourceNo+' ('+(i+1)+'/'+Math.min(15,candidates.length)+')';
+        try{
+          if(q.sourceRegion.length>23000||q.sourceImages.length>1)throw Error('Vùng quá dài hoặc có nhiều ảnh; cần đối chiếu thủ công.');
+          const image=q.sourceImages[0]?.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+          const data=await invokeFunction('exam-operations',{action:'recognize-questions',examId:exam.id,sessionId,text:q.sourceRegion,image:image?{mimeType:image[1],data:image[2]}:null});
+          if(!host.contains(autoProgress))break;
+          if(data.questions?.length!==1||Number(data.questions[0].sourceNo)!==q.sourceNo)throw Error('AI không trả về đúng một câu có số thứ tự khớp.');
+          const next=fromParsed(data.questions[0],0);
+          if(next.choices.some(x=>!plain(x.html)))throw Error('AI vẫn chưa nhận đủ A–D.');
+          const original={bodyHtml:q.bodyHtml,choices:q.choices.map(x=>({...x})),correct:q.correct,clo:q.clo};
+          // Preserve figures and native math. Do not silently replace fields with media.
+          if([q.bodyHtml,...q.choices.map(x=>x.html)].some(x=>/<img\b/i.test(x)))throw Error('Câu có ảnh gốc: cần duyệt thủ công để giữ đúng vị trí ảnh.');
+          Object.assign(q,{bodyHtml:next.bodyHtml,choices:next.choices,correct:q.correct||next.correct,clo:q.clo||next.clo,answerSource:q.answerSource||next.answerSource,cloSource:q.cloSource||next.cloSource,format:'ai',aiOriginal:original,reviewApproved:false,reviewWarnings:unique([...q.reviewWarnings,...next.reviewWarnings,'AI tự nhận diện lại vùng nguồn; bắt buộc đối chiếu trước khi nhập.'])});
+          fixed++;
+        }catch(e){q.reviewWarnings=unique([...q.reviewWarnings,'AI chưa xử lý được: '+errorMessage(e)]);failed++;}
+      }
+    }finally{
+      autoBusy=false;sourceInput.disabled=false;answerInput.disabled=false;manual.disabled=false;
+      autoProgress.textContent='AI đã xử lý '+fixed+' câu; '+failed+' câu cần chỉnh tay'+(candidates.length>15?'; '+(candidates.length-15)+' câu vượt giới hạn tự động mỗi lần nhập':'')+'.';
+      if(host.contains(autoProgress)){renderRows();saveDraft();}
+    }
+  }
   if(sourceInput)sourceInput.onchange=async e=>{
     sourceFile=e.target.files?.[0]||null;if(!sourceFile)return;
     rows=[];answerFile=null;answerFileName='';const answerField=host.querySelector('[data-answer-file]');if(answerField)answerField.value='';filter='all';renderRows();sourceFileName=sourceFile.name;saveDraft();if(confirmBtn)confirmBtn.disabled=true;if(globalReview)globalReview.innerHTML='<div class="alert">Đang phân tích file đề…</div>';
@@ -264,7 +297,7 @@ export async function renderQuestionImportPage(ctx){
       rows=parsed.map(fromParsed);
       const numbering=numberingWarnings(rows);
       if(globalReview)globalReview.innerHTML=numbering.length?`<div class="alert alert-warning"><strong>Số thứ tự câu:</strong> ${numbering.map(escapeHtml).join(' · ')}</div>`:`<div class="alert alert-success">Đã nhận ${rows.length} câu từ ${escapeHtml(sourceFile.name)}. Hãy duyệt và chỉnh trực tiếp bên dưới.</div>`;
-      filter='all';renderRows();saveDraft();
+      filter='all';await autoRecognize();renderRows();saveDraft();
     }catch(err){if(globalReview)globalReview.innerHTML=`<div class="alert alert-danger">${escapeHtml(errorMessage(err))}</div>`;toast(errorMessage(err),'error',6000);}
   };
 
@@ -318,7 +351,7 @@ export async function renderQuestionImportPage(ctx){
   };
 
   if(confirmBtn)confirmBtn.onclick=async e=>{
-    const selected=rows.filter(x=>x.include);if(!selected.length)return toast('Chưa chọn câu nào.','error');
+    if(autoBusy)return;const selected=rows.filter(x=>x.include);if(!selected.length)return toast('Chưa chọn câu nào.','error');
     const blocking=selected.flatMap(q=>structuralErrors(q).map(w=>`Câu ${q.sourceNo}: ${w}`));
     if(blocking.length)return toast(`Còn ${blocking.length} lỗi bắt buộc cần sửa trước khi nhập. CLO không bắt buộc.`,'error',6000);
     const pending=selected.filter(q=>pendingNotices(q).length).length;
