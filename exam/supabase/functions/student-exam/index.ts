@@ -38,7 +38,7 @@ async function enforceLoginRate(req:Request,studentCode:string){
   if((count||0)>=10) throw Object.assign(new Error('Có quá nhiều lần đăng nhập sai. Vui lòng liên hệ giám thị.'),{status:429});
   return key;
 }
-async function markLoginFailure(key:string){await supabase.from('student_login_failures').insert({key_hash:key});}
+async function markLoginFailure(key:string){const {error}=await supabase.from('student_login_failures').insert({key_hash:key});if(error)throw error;}
 async function clearLoginFailures(key:string){await supabase.from('student_login_failures').delete().eq('key_hash',key);}
 
 async function findPaperVersion(sessionId:string){
@@ -219,7 +219,7 @@ async function recordEvent(req:Request,body:any){
 }
 
 async function submit(req:Request,auto=false){
-  const {attempt}=await authenticate(req);if(attempt.status==='submitted')return json(req,{status:'submitted',score:attempt.score});if(!['in_progress','locked','expired'].includes(attempt.status))return json(req,{error:'Bài thi chưa thể nộp.'},409);
+  const {attempt}=await authenticate(req);if(attempt.status==='submitted'){const ctx=await contextFromAttempt(attempt);const show=ctx.exam.score_visibility==='immediate'||(ctx.exam.score_visibility==='after_close'&&ctx.exam.status==='closed');return json(req,{status:'submitted',score:show?attempt.score:null,scoreVisible:show});}if(!['in_progress','locked','expired'].includes(attempt.status))return json(req,{error:'Bài thi chưa thể nộp.'},409);
   const {data:aqs,error:qErr}=await supabase.from('attempt_questions').select('id,question_version_id').eq('attempt_id',attempt.id);if(qErr)throw qErr;
   const ids=(aqs||[]).map(x=>x.id),qvIds=(aqs||[]).map(x=>x.question_version_id);
   const [{data:answers,error:aErr},{data:qvs,error:vErr}]=await Promise.all([
@@ -246,14 +246,14 @@ Deno.serve(async(req:Request)=>{
   if(req.method!=='POST')return json(req,{error:'Method not allowed'},405);
   try{
     const body=await req.json().catch(()=>({}));const action=String(body.action||'');
-    if(action==='login')return login(req,body);
-    if(action==='resume')return resume(req);
-    if(action==='start')return start(req);
-    if(action==='question')return question(req,body);
-    if(action==='save-answer')return saveAnswer(req,body);
-    if(action==='heartbeat')return heartbeat(req,body);
-    if(action==='event')return recordEvent(req,body);
-    if(action==='submit')return submit(req,false);
+    if(action==='login')return await login(req,body);
+    if(action==='resume')return await resume(req);
+    if(action==='start')return await start(req);
+    if(action==='question')return await question(req,body);
+    if(action==='save-answer')return await saveAnswer(req,body);
+    if(action==='heartbeat')return await heartbeat(req,body);
+    if(action==='event')return await recordEvent(req,body);
+    if(action==='submit')return await submit(req,false);
     return json(req,{error:'Action không hợp lệ.'},400);
   }catch(error){console.error(error);const status=Number((error as any)?.status||500);return json(req,{error:status>=500?'Máy chủ đang gặp lỗi. Vui lòng báo giám thị.':String((error as any)?.message||'Có lỗi xảy ra.')},status);}
 });
