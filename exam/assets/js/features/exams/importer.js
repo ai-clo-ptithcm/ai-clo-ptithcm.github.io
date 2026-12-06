@@ -34,34 +34,66 @@ function textHtml(text){return escapeHtml(String(text||'')).replace(/\n/g,'<br>'
 function stripAnswerPrefix(text){return String(text||'').replace(/^\s*\\True\s*/,'').replace(/^\s*\*\s*/,'').trim();}
 function uniqueMessages(items){return [...new Set((items||[]).filter(Boolean))];}
 
-function bracedGroups(source,start){
-  const groups=[];let i=start;
-  while(i<source.length&&groups.length<4){while(i<source.length&&/\s/.test(source[i]))i++;if(source[i]!=='{')break;let depth=0,begin=i+1,escaped=false,end=-1;
-    for(;i<source.length;i++){const ch=source[i];if(escaped){escaped=false;continue;}if(ch==='\\'){escaped=true;continue;}if(ch==='{')depth++;else if(ch==='}'){depth--;if(depth===0){end=i;break;}}}
-    if(end<0)break;groups.push(source.slice(begin,end));i=end+1;
-  }
-  return groups;
-}
 
+// Shared source scanner. Ignore answer markers inside math braces and preserve source spans.
+function optionParts(text){
+ const parts=[],re=/(^|[\t\n]|\s{2,})\s*([A-E])\s*[.):\-]\s*/gim;let m;
+ while((m=re.exec(text)))parts.push({at:m.index,from:re.lastIndex,key:m[2].toUpperCase()});
+ // Some files use a single ordinary space; only use this heuristic if it finds the complete sequence.
+ if(parts.length<4){const alt=[...text.matchAll(/(?:^|\s)([A-E])\s*[.):\-]\s*/gim)].map(x=>({at:x.index,from:x.index+x[0].length,key:x[1].toUpperCase()}));if(alt.map(x=>x.key).join('').includes('ABCD')&&alt.length>parts.length)return alt;}
+ return parts;
+}
+function splitChoices(text){const a=optionParts(text);return {stem:a.length?text.slice(0,a[0].at).trim():text,choices:a.map((x,i)=>({key:x.key,text:text.slice(x.from,a[i+1]?.at??text.length).trim()}))};}
+function checkChoices(q){
+ const keys=q.choices.map(x=>x.key),warnings=q.reviewWarnings;
+ if(keys.some(k=>!KEYS.includes(k)))warnings.push('Có lựa chọn ngoài A–D; cần xác nhận lại.');
+ if(new Set(keys).size!==keys.length)warnings.push('Trùng ký hiệu lựa chọn; cần sửa.');
+ if(KEYS.some(k=>!q.choices.some(c=>c.key===k&&c.text.trim())))warnings.push('Có lựa chọn trống');
+ if(!q.correct)warnings.push('Chưa xác định đáp án đúng');
+ if(!q.clo)warnings.push('Chưa nhận CLO');
+ q.choices=KEYS.map(k=>q.choices.find(x=>x.key===k)||{key:k,text:''});
+ return q;
+}
+function readBrace(source,start){let i=start;while(i<source.length&&/\s/.test(source[i]))i++;if(source[i]!=='{')return null;let depth=0;for(let j=i;j<source.length;j++){if(source[j]==='\\'){j++;continue;}if(source[j]==='{')depth++;if(source[j]==='}'&&--depth===0)return {text:source.slice(i+1,j),end:j+1};}return null;}
+function texChoices(body){
+ const warnings=[];let correct='',choices=[],stem=body,marks=[];
+ const env=body.match(/\\begin\{(choices|oneparchoices|checkboxes|oneparcheckboxes|enumerate)\}/i);
+ if(env){
+  stem=body.slice(0,env.index);const rest=body.slice(env.index+env[0].length),end=rest.search(new RegExp('\\\\end\\{'+env[1]+'\\}','i')),content=end>=0?rest.slice(0,end):rest;
+  const a=[...content.matchAll(/\\(CorrectChoice|choice|item)\b(?:\s*\[[^\]]*\])?/gi)];
+  choices=a.map((m,i)=>{const value=content.slice(m.index+m[0].length,a[i+1]?.index??content.length).trim();if(/^correctchoice$/i.test(m[1])||/^\\True\b/.test(value))marks.push(KEYS[i]);return {key:KEYS[i]||String.fromCharCode(65+i),text:stripAnswerPrefix(value)};});
+ }else{
+  const m=body.match(/\\choice\b(?:\s*\[[^\]]*\])?/i);
+  if(m){stem=body.slice(0,m.index);let pos=m.index+m[0].length;for(let i=0;i<12;i++){const g=readBrace(body,pos);if(!g)break;pos=g.end;const key=String.fromCharCode(65+i);if(/^\s*\\True\b|^\s*\*/.test(g.text))marks.push(key);choices.push({key,text:stripAnswerPrefix(g.text)});}}
+  else {const p=splitChoices(body);stem=p.stem;choices=p.choices;}
+ }
+ const answer=body.match(/(?:^|\n)\s*(?:Đáp\s*án|Dap\s*an|Answer)\s*[:\-]\s*([A-E])\b/i);
+ if(answer){correct=answer[1].toUpperCase();if(marks.length&&(marks.length!==1||marks[0]!==correct))warnings.push('Đáp án ghi rõ khác dấu đánh dấu.');choices=choices.map(x=>({...x,text:x.text.replace(/(?:^|\n)\s*(?:Đáp\s*án|Dap\s*an|Answer)\s*[:\-]\s*[A-E]\b[\s\S]*$/i,'').trim()}));}
+ else if(marks.length===1)correct=marks[0];else if(marks.length>1)warnings.push('Có nhiều đáp án được đánh dấu đúng.');
+ return {stem,choices,correct,warnings};
+}
 export function parseTexQuestions(source){
-  const text=String(source||'').replace(/\r\n?/g,'\n');
-  const blocks=[];const re=/\\begin\{(question|ex)\}(?:\s*\[([^\]]+)\])?([\s\S]*?)\\end\{\1\}/gi;let m;
-  while((m=re.exec(text))){blocks.push({option:m[2]||'',body:m[3]||'',sourceNo:blocks.length+1});}
-  if(!blocks.length){
-    const chunks=text.split(/(?=^\s*(?:Câu|Cau|Question)\s*\d+\s*[\.:)]?)/gim).filter(x=>/^\s*(?:Câu|Cau|Question)\s*\d+/i.test(x));
-    chunks.forEach((body,i)=>blocks.push({option:'',body,sourceNo:i+1}));
-  }
-  return blocks.map((b,index)=>{
-    const choiceAt=b.body.search(/\\choice\b/i),reviewWarnings=[];let stem=b.body,choices=[],correct='';
-    if(choiceAt>=0){stem=b.body.slice(0,choiceAt);const groups=bracedGroups(b.body,choiceAt+b.body.slice(choiceAt).match(/\\choice\b/i)[0].length);choices=groups.map((g,i)=>{if(/^\s*\\True\b/.test(g)||/^\s*\*/.test(g))correct=KEYS[i];return {key:KEYS[i],text:stripAnswerPrefix(g)};});}
-    const noMatch=stem.match(/^\s*(?:Câu|Cau|Question)\s*(\d+)\s*[\.:)]?/i);
-    const sourceNo=noMatch?Number(noMatch[1]):index+1;
-    if(choices.length!==4)reviewWarnings.push(`Nhận được ${choices.length}/4 lựa chọn`);
-    if(!correct)reviewWarnings.push('Chưa xác định đáp án đúng');
-    const clo=normalizeClo(b.option)||extractClo(b.body);if(!clo)reviewWarnings.push('Chưa nhận CLO');
-    stem=stripClo(stem).replace(/^\s*(?:Câu|Cau|Question)\s*\d+\s*[\.:)]?\s*/i,'').trim();
-    return {sourceNo,sourceRegion:`Câu ${sourceNo}\n${b.option}\n${b.body}`,body:stem,choices:KEYS.map(k=>choices.find(x=>x.key===k)||{key:k,text:''}),correct,clo,points:1,reviewWarnings,conflicts:[],format:'tex',answerSource:correct?'TeX':'',cloSource:clo?'TeX':''};
-  });
+ const raw=String(source||'').replace(/\r\n?/g,'\n'),blocks=[],spans=[];
+ // Remove comments while retaining line breaks; CLO comments are retained for extraction.
+ const text=raw.replace(/(^|[^\\])%([^\n]*)/gm,(m,p,c)=>/CLO/i.test(c)?m:p+' '.repeat(c.length+1));
+ const env=/\\begin\{(question|ex)\}(?:\s*\[([^\]]+)\])?([\s\S]*?)\\end\{\1\}/gi;let m;
+ while((m=env.exec(text))){blocks.push({at:m.index,end:env.lastIndex,option:m[2]||'',body:m[3]});spans.push([m.index,env.lastIndex]);}
+ const outside=i=>!spans.some(([a,b])=>i>=a&&i<b);
+ const markers=[...text.matchAll(/(?:^|\n)\s*(?:(?:Câu|Cau|Question|Q)\s*(\d+)\s*[.:)]?|(\d+)\s*[.)]\s+|\\question\b(?:\s*\[[^\]]*\])?)/gim)].filter(x=>outside(x.index));
+ // Support the standard exam class even if \question is not at start of line.
+ const cmd=[...text.matchAll(/\\question\b(?:\s*\[[^\]]*\])?/g)].filter(x=>outside(x.index)&&!markers.some(y=>x.index>=y.index&&x.index<y.index+y[0].length));
+ for(const x of cmd)markers.push(x);markers.sort((a,b)=>a.index-b.index);
+ // Top-level enumerate with nested enumerate choices.
+ if(!markers.length){const e=text.match(/\\begin\{enumerate\}(?:\s*\[[^\]]*\])?/);if(e){let depth=0;for(const x of text.slice(e.index).matchAll(/\\(begin|end)\{enumerate\}|\\item\b(?:\s*\[[^\]]*\])?/g)){if(x[1]==='begin')depth++;else if(x[1]==='end')depth--;else if(depth===1&&outside(e.index+x.index)){const fake=[x[0]];fake.index=e.index+x.index;markers.push(fake);}}}}
+ for(let i=0;i<markers.length;i++){const x=markers[i];const end=Math.min(markers[i+1]?.index??text.length,...spans.filter(([a])=>a>x.index).map(([a])=>a));blocks.push({at:x.index,end,option:'',no:Number(x[1]||x[2])||null,body:text.slice(x.index+x[0].length,end).replace(/\\end\{(?:questions|document|enumerate)\}\s*$/g,'').trim()});}
+ blocks.sort((a,b)=>a.at-b.at);
+ return blocks.map((b,index)=>{
+  const p=texChoices(b.body),noMatch=p.stem.match(/^\s*(?:Câu|Cau|Question|Q)\s*(\d+)\s*[.:)]?/i),sourceNo=b.no||Number(noMatch?.[1])||index+1;
+  const clo=normalizeClo(b.option)||extractClo(b.body);
+  const stem=stripClo(p.stem).replace(/^\s*(?:Câu|Cau|Question|Q)\s*\d+\s*[.:)]?\s*/i,'').trim();
+  const warnings=p.warnings;if(/\\(?:includegraphics|input|include|tikzpicture)\b|\\begin\{tikzpicture\}/.test(b.body))warnings.push('Có ảnh, TikZ hoặc file TeX phụ; cần kiểm tra nội dung gốc.');
+  return checkChoices({sourceNo,sourceRegion:'Câu '+sourceNo+'\n'+raw.slice(b.at,b.end),body:stem,choices:p.choices,correct:p.correct,clo,points:1,reviewWarnings:warnings,conflicts:[],format:'tex',answerSource:p.correct?'TeX':'',cloSource:clo?'TeX':''});
+ });
 }
 
 async function ensureJSZip(){
@@ -115,33 +147,50 @@ export async function parseDocxQuestions(file){
   const xml=await entry.async('text'),doc=new DOMParser().parseFromString(xml,'application/xml');
   if(doc.getElementsByTagName('parsererror').length)throw new Error('XML Word không hợp lệ.');
   const word=await readWordContent(zip,doc);
-  const paragraphs=[...doc.getElementsByTagName('*')].filter(x=>x.localName==='p').map(p=>({...paragraphInfo(p),...word.paragraph(p)})).filter(x=>x.text);
-  const out=[];let current=null,lastChoice=null,explicitAnswer='';
+  const body=[...doc.getElementsByTagName('*')].find(x=>x.localName==='body');
+  const paragraph=p=>({...paragraphInfo(p),...word.paragraph(p)});
+  const paragraphs=[];
+  // Preserve data tables as HTML; flatten tables used to arrange answer options.
+  for(const node of Array.from(body?.children||[])){
+    if(node.localName==='p')paragraphs.push(paragraph(node));
+    else if(node.localName==='tbl'){
+      const ps=[...node.getElementsByTagName('*')].filter(x=>x.localName==='p').map(paragraph);
+      if(ps.some(p=>/^\s*(?:[A-E]\s*[.):\-]|(?:Câu|Cau|Question|Q)\s*\d+)/i.test(p.text)))paragraphs.push(...ps);
+      else paragraphs.push({text:word.table(node),warnings:ps.flatMap(p=>p.warnings),hasWordMath:ps.some(p=>p.hasWordMath)});
+    }else if(node.localName==='sdt')paragraphs.push(...[...node.getElementsByTagName('*')].filter(x=>x.localName==='p').map(paragraph));
+  }
+  const out=[];let current=null,lastChoice=null,explicitAnswer='',answerMode=false;const answerKey=new Map();
   const finish=()=>{
     if(!current)return;
     const picked=chooseMarkedAnswer(current,explicitAnswer);current.correct=picked.correct;current.answerSource=picked.source;
-    if(!current.correct)current.reviewWarnings.push('Chưa xác định đáp án đúng');
-    if(!current.clo)current.reviewWarnings.push('Chưa nhận CLO');
     if(current.hasWordMath)current.reviewWarnings.push('Có công thức Word: cần rà soát hiển thị');
-    for(const k of KEYS)if(!current.choices.some(x=>x.key===k))current.choices.push({key:k,text:'',red:false,underline:false,bold:false});
-    current.choices.sort((a,b)=>KEYS.indexOf(a.key)-KEYS.indexOf(b.key));
-    if(current.choices.some(x=>!x.text))current.reviewWarnings.push('Có lựa chọn trống');
+    checkChoices(current);
     current.sourceRegion=word.sourceText(current.rawParagraphs.join('\n'));current.sourceImages=word.sourceImages(current.rawParagraphs.join('\n'));delete current.rawParagraphs;
     current.bodyHtml=word.toHtml(current.body);current.choices=current.choices.map(x=>({...x,html:word.toHtml(x.text)}));
     current.reviewWarnings=uniqueMessages(current.reviewWarnings);out.push(current);current=null;lastChoice=null;explicitAnswer='';
   };
+  function appendChoices(parts,p){
+    const split=parts.length>1;
+    if(split&&(p.red||p.underline||p.bold)&&current)current.reviewWarnings.push('Nhiều đáp án cùng đoạn có định dạng đánh dấu; cần xác nhận đáp án đúng.');
+    for(const c of parts){current.choices.push({...c,text:stripClo(c.text),red:!split&&p.red,underline:!split&&p.underline,bold:!split&&p.bold});lastChoice=current.choices[current.choices.length-1];}
+  }
   for(const p of paragraphs){
-    let s=p.text;const q=s.match(/^\s*(?:Câu|Cau|Question)\s*(\d+)\s*[\.:)]?\s*(.*)$/i);
-    if(q){finish();const clo=extractClo(s);current={sourceNo:Number(q[1])||out.length+1,body:stripClo(q[2]||''),choices:[],correct:'',clo,points:1,rawParagraphs:[s],reviewWarnings:[...p.warnings],conflicts:[],format:'docx',hasWordMath:p.hasWordMath,answerSource:'',cloSource:clo?'Word':''};continue;}
-    if(!current)continue;current.rawParagraphs.push(s);current.reviewWarnings.push(...p.warnings);if(p.hasWordMath)current.hasWordMath=true;
+    const segments=String(p.text||'').split('\n').filter(x=>x.trim());for(let segment=0;segment<segments.length;segment++){
+    const s=segments[segment],fmt=segments.length>1?{...p,red:false,underline:false,bold:false}:p;
+    if(/^\s*(?:BẢNG\s+)?(?:ĐÁP\s*ÁN|DAP\s*AN|ANSWER\s*KEY)\s*[:.]?\s*$/i.test(s)){finish();answerMode=true;continue;}
+    if(answerMode){for(const m of s.matchAll(/(\d+)\s*[.):-]?\s*([A-D])\b/gi))answerKey.set(Number(m[1]),m[2].toUpperCase());continue;}
+    const q=s.match(/^\s*(?:(?:Câu|Cau|Question|Q)\s*(\d+)\s*[.:)]?\s*|(\d+)\s*[.)]\s+)(.*)$/i);
+    if(q){finish();const clo=extractClo(s),parts=splitChoices(stripClo(q[3]||''));current={sourceNo:Number(q[1]||q[2])||out.length+1,body:parts.stem,choices:[],correct:'',clo,points:1,rawParagraphs:[s],reviewWarnings:[...(p.warnings||[])],conflicts:[],format:'docx',hasWordMath:p.hasWordMath,answerSource:'',cloSource:clo?'Word':''};appendChoices(parts.choices,fmt);continue;}
+    if(!current)continue;current.rawParagraphs.push(s);current.reviewWarnings.push(...(p.warnings||[]));if(p.hasWordMath)current.hasWordMath=true;
     const ans=s.match(/^\s*(?:Đáp\s*án|Dap\s*an|Answer)\s*[:\-]\s*([A-D])\b/i);if(ans){explicitAnswer=ans[1].toUpperCase();continue;}
-    const c=s.match(/^\s*([A-D])\s*[\.)\:\-]\s*(.*)$/i);
-    if(c){const key=c[1].toUpperCase(),raw=c[2]||'';const foundClo=extractClo(raw);if(!current.clo&&foundClo){current.clo=foundClo;current.cloSource='Word';}current.choices.push({key,text:stripClo(raw),red:p.red,underline:p.underline,bold:p.bold});lastChoice=current.choices[current.choices.length-1];continue;}
     const clo=extractClo(s);if(!current.clo&&clo){current.clo=clo;current.cloSource='Word';}
-    const cleaned=stripClo(s);if(!cleaned)continue;if(lastChoice){lastChoice.text+=`\n${cleaned}`;lastChoice.red=lastChoice.red||p.red;lastChoice.underline=lastChoice.underline||p.underline;lastChoice.bold=lastChoice.bold||p.bold;}else current.body+=`${current.body?'\n':''}${cleaned}`;
+    const parts=splitChoices(stripClo(s));if(parts.stem){if(lastChoice){lastChoice.text+='\n'+parts.stem;lastChoice.red=lastChoice.red||fmt.red;lastChoice.underline=lastChoice.underline||fmt.underline;lastChoice.bold=lastChoice.bold||fmt.bold;}else current.body+=(current.body?'\n':'')+parts.stem;}
+    appendChoices(parts.choices,fmt);
+    }
   }
   finish();
-  if(!out.length)throw new Error('Không nhận ra câu hỏi. DOCX cần có dạng “Câu 1.” và các lựa chọn A., B., C., D.');
+  for(const q of out){const key=answerKey.get(q.sourceNo);if(key){if(q.correct&&q.correct!==key)q.reviewWarnings.push('Bảng đáp án cuối đề mâu thuẫn với đánh dấu trong câu.');else{q.correct=key;q.answerSource='Word: bảng đáp án';q.reviewWarnings=q.reviewWarnings.filter(x=>x!=='Chưa xác định đáp án đúng');}}}
+  if(!out.length)throw new Error('Không nhận ra câu hỏi. Hãy kiểm tra cách đánh số hoặc dùng AI nhận diện vùng gốc.');
   return out;
 }
 

@@ -88,6 +88,7 @@ function mergeExcel(rows,answerRows){
 
 function structuralErrors(q){
   const out=[];
+  if((q.reviewWarnings||[]).some(w=>/Trùng ký hiệu|ngoài A–D|nhiều đáp án được đánh dấu/i.test(w))&&!q.reviewApproved)out.push('Cần kiểm tra ký hiệu hoặc đáp án trùng');
   if(!plain(q.bodyHtml)&&!/<(?:img|math)\b/i.test(q.bodyHtml||''))out.push('Thiếu nội dung câu hỏi');
   if((q.choices||[]).some(x=>!plain(x.html)&&!/<(?:img|math)\b/i.test(x.html||'')))out.push('Có lựa chọn trống');
   if(!KEYS.includes(q.correct))out.push('Chưa chọn đáp án đúng');
@@ -180,7 +181,7 @@ export async function renderQuestionImportPage(ctx){
       <div class="toolbar"><div><div class="card-title">Nhập và duyệt câu hỏi</div><div class="muted">Chỉnh trực tiếp bằng rich editor. CLO là tùy chọn. Cảnh báo có thể được giảng viên xác nhận sau khi kiểm tra.</div></div><div class="row wrap"><button class="btn btn-secondary" data-go-paper>← Đề thi</button><button class="btn btn-secondary" data-save-draft>Lưu nháp</button><button class="btn btn-primary" data-confirm-import disabled>Xác nhận nhập đề</button></div></div>
       <div class="form-grid" style="margin-top:10px">
         <div class="field" ${simple?'hidden':''}><label>Ca thi</label><select class="select" data-session>${sessions.map(s=>`<option value="${s.id}" ${s.id===sessionId?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>
-        <div class="field"><label>1. File đề Word / TeX</label><input class="input" data-source-file type="file" accept=".docx,.tex"><div class="muted">DOCX hoặc TEX. Tự nhận diện lại vùng thiếu A–D bằng Gemini.</div><label class="choice-row"><input type="checkbox" data-auto-ai checked> Tự động gửi vùng lỗi của đề cho Gemini</label><div class="muted" data-auto-progress></div></div>
+        <div class="field"><label>1. File đề Word / TeX</label><input class="input" data-source-file type="file" accept=".docx,.tex"><label>Số câu dự kiến (bắt buộc đối chiếu)<input class="input" type="number" min="1" max="1000" data-expected placeholder="VD: 40"></label><div class="muted">DOCX hoặc TEX. Tự nhận diện lại vùng thiếu A–D bằng Gemini.</div><label class="choice-row"><input type="checkbox" data-auto-ai checked> Tự động gửi vùng lỗi của đề cho Gemini</label><div class="muted" data-auto-progress></div></div>
         <div class="field"><label>2. File Excel đáp án / CLO <span class="muted">(tùy chọn)</span></label><input class="input" data-answer-file type="file" accept=".xlsx,.xls,.csv"><div class="muted">Cột: Câu | Đáp án | CLO. CLO được phép để trống.</div></div>
       </div>
       <details class="card" style="margin-top:12px"><summary>AI hỗ trợ khi bộ đọc Word / TeX không nhận diện được</summary><div class="stack" style="margin-top:10px"><p class="muted">Chỉ gửi đoạn đề khó đọc hoặc ảnh chụp đề; không gửi danh sách sinh viên. AI chỉ tạo bản nháp cần duyệt, không tự đoán đáp án.</p><div class="field"><label>Đoạn đề / LaTeX cần nhận diện</label><textarea class="textarea" data-ai-text maxlength="24000" rows="5"></textarea></div><div class="field"><label>Ảnh chụp đề (tùy chọn, tối đa 2 MB)</label><input class="input" type="file" accept="image/png,image/jpeg,image/webp" data-ai-image></div><div class="row wrap"><button class="btn btn-secondary" data-ai-read-source type="button">Lấy nội dung TeX đã chọn</button><button class="btn btn-primary" data-ai-recognize type="button">Nhận diện bằng Gemini</button></div><div class="muted" data-ai-status></div></div></details>
@@ -293,9 +294,9 @@ export async function renderQuestionImportPage(ctx){
     rows=[];answerFile=null;answerFileName='';const answerField=host.querySelector('[data-answer-file]');if(answerField)answerField.value='';filter='all';renderRows();sourceFileName=sourceFile.name;saveDraft();if(confirmBtn)confirmBtn.disabled=true;if(globalReview)globalReview.innerHTML='<div class="alert">Đang phân tích file đề…</div>';
     try{
       const ext=sourceFile.name.toLowerCase().split('.').pop(),parsed=ext==='tex'?parseTexQuestions(await sourceFile.text()):ext==='docx'?await parseDocxQuestions(sourceFile):[];
-      if(!parsed.length)throw new Error('Không tìm thấy câu hỏi trong file đề.');
+      if(!parsed.length)throw new Error('Không tìm thấy câu hỏi trong file đề. Hãy dùng AI hỗ trợ nhận diện vùng gốc hoặc thử mẫu khác.');
       rows=parsed.map(fromParsed);
-      const numbering=numberingWarnings(rows);
+      const numbering=numberingWarnings(rows);const expected=host.querySelector('[data-expected]');if(expected&&Number(expected.value)>0&&Number(expected.value)!==rows.length)numbering.push('Số câu nhận được '+rows.length+' khác số dự kiến '+expected.value+'.');
       if(globalReview)globalReview.innerHTML=numbering.length?`<div class="alert alert-warning"><strong>Số thứ tự câu:</strong> ${numbering.map(escapeHtml).join(' · ')}</div>`:`<div class="alert alert-success">Đã nhận ${rows.length} câu từ ${escapeHtml(sourceFile.name)}. Hãy duyệt và chỉnh trực tiếp bên dưới.</div>`;
       filter='all';await autoRecognize();renderRows();saveDraft();
     }catch(err){if(globalReview)globalReview.innerHTML=`<div class="alert alert-danger">${escapeHtml(errorMessage(err))}</div>`;toast(errorMessage(err),'error',6000);}
@@ -351,7 +352,7 @@ export async function renderQuestionImportPage(ctx){
   };
 
   if(confirmBtn)confirmBtn.onclick=async e=>{
-    if(autoBusy)return;const selected=rows.filter(x=>x.include);if(!selected.length)return toast('Chưa chọn câu nào.','error');
+    if(autoBusy)return;const expected=Number(host.querySelector('[data-expected]')?.value);const selected=rows.filter(x=>x.include);if(!Number.isInteger(expected)||expected<=0)return toast('Nhập số câu dự kiến để đối chiếu với đề gốc.','error');if(expected!==selected.length)return toast('Số câu chọn ('+selected.length+') khác số câu dự kiến ('+expected+'). Hãy rà soát vùng thiếu hoặc câu trùng.','error');if(new Set(selected.map(q=>q.sourceNo)).size!==selected.length)return toast('Trùng số câu. Cần sửa số thứ tự hoặc bỏ câu bị trùng trước khi nhập.','error');if(!selected.length)return toast('Chưa chọn câu nào.','error');
     const blocking=selected.flatMap(q=>structuralErrors(q).map(w=>`Câu ${q.sourceNo}: ${w}`));
     if(blocking.length)return toast(`Còn ${blocking.length} lỗi bắt buộc cần sửa trước khi nhập. CLO không bắt buộc.`,'error',6000);
     const pending=selected.filter(q=>pendingNotices(q).length).length;
