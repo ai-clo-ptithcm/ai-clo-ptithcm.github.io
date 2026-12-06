@@ -86,12 +86,14 @@ export function parseTexQuestions(source){
  if(!markers.length){const e=text.match(/\\begin\{enumerate\}(?:\s*\[[^\]]*\])?/);if(e){let depth=0;for(const x of text.slice(e.index).matchAll(/\\(begin|end)\{enumerate\}|\\item\b(?:\s*\[[^\]]*\])?/g)){if(x[1]==='begin')depth++;else if(x[1]==='end')depth--;else if(depth===1&&outside(e.index+x.index)){const fake=[x[0]];fake.index=e.index+x.index;markers.push(fake);}}}}
  for(let i=0;i<markers.length;i++){const x=markers[i];const end=Math.min(markers[i+1]?.index??text.length,...spans.filter(([a])=>a>x.index).map(([a])=>a));blocks.push({at:x.index,end,option:'',no:Number(x[1]||x[2])||null,body:text.slice(x.index+x[0].length,end).replace(/\\end\{(?:questions|document|enumerate)\}\s*$/g,'').trim()});}
  blocks.sort((a,b)=>a.at-b.at);
+ const chapters=[...text.matchAll(/(?:^|\n)\s*(?:Chương|Chuong|Chapter)\s*(\d+)\b|\\chapter\s*\{\s*(?:Chương\s*)?(\d+)\b/gim)];
  return blocks.map((b,index)=>{
   const p=texChoices(b.body),noMatch=p.stem.match(/^\s*(?:Câu|Cau|Question|Q)\s*(\d+)\s*[.:)]?/i),sourceNo=b.no||Number(noMatch?.[1])||index+1;
   const clo=normalizeClo(b.option)||extractClo(b.body);
   const stem=stripClo(p.stem).replace(/^\s*(?:Câu|Cau|Question|Q)\s*\d+\s*[.:)]?\s*/i,'').trim();
   const warnings=p.warnings;if(/\\(?:includegraphics|input|include|tikzpicture)\b|\\begin\{tikzpicture\}/.test(b.body))warnings.push('Có ảnh, TikZ hoặc file TeX phụ; cần kiểm tra nội dung gốc.');
-  return checkChoices({sourceNo,sourceRegion:'Câu '+sourceNo+'\n'+raw.slice(b.at,b.end),body:stem,choices:p.choices,correct:p.correct,clo,points:1,reviewWarnings:warnings,conflicts:[],format:'tex',answerSource:p.correct?'TeX':'',cloSource:clo?'TeX':''});
+  const chapterMatch=chapters.filter(x=>x.index<b.at).at(-1);const chapter=chapterMatch?'Chương '+(chapterMatch[1]||chapterMatch[2]):'';
+  return checkChoices({sourceNo,chapter,sourceRegion:'Câu '+sourceNo+'\n'+raw.slice(b.at,b.end),body:stem,choices:p.choices,correct:p.correct,clo,points:1,reviewWarnings:warnings,conflicts:[],format:'tex',answerSource:p.correct?'TeX':'',cloSource:clo?'TeX':''});
  });
 }
 
@@ -158,7 +160,7 @@ export async function parseDocxQuestions(file){
       else paragraphs.push({text:word.table(node),warnings:ps.flatMap(p=>p.warnings),hasWordMath:ps.some(p=>p.hasWordMath)});
     }else if(node.localName==='sdt')paragraphs.push(...[...node.getElementsByTagName('*')].filter(x=>x.localName==='p').map(paragraph));
   }
-  const out=[];let current=null,lastChoice=null,explicitAnswer='',answerMode=false;const answerKey=new Map();
+  const out=[];let current=null,lastChoice=null,explicitAnswer='',answerMode=false,chapter='';const answerKey=new Map();
   const finish=()=>{
     if(!current)return;
     const picked=chooseMarkedAnswer(current,explicitAnswer);current.correct=picked.correct;current.answerSource=picked.source;
@@ -177,9 +179,10 @@ export async function parseDocxQuestions(file){
     const segments=String(p.text||'').split('\n').filter(x=>x.trim());for(let segment=0;segment<segments.length;segment++){
     const s=segments[segment],fmt=segments.length>1?{...p,red:false,underline:false,bold:false}:p;
     if(/^\s*(?:BẢNG\s+)?(?:ĐÁP\s*ÁN|DAP\s*AN|ANSWER\s*KEY)\s*[:.]?\s*$/i.test(s)){finish();answerMode=true;continue;}
-    if(answerMode){for(const m of s.matchAll(/(\d+)\s*[.):-]?\s*([A-D])\b/gi))answerKey.set(Number(m[1]),m[2].toUpperCase());continue;}
+    if(answerMode){for(const m of word.sourceText(s).matchAll(/(\d+)\s*[.):-]?\s*([A-D])\b/gi))answerKey.set(Number(m[1]),m[2].toUpperCase());continue;}
+    const chapterMatch=s.match(/^\s*(?:Chương|Chuong|Chapter)\s*(\d+)\b/i);if(chapterMatch){finish();chapter='Chương '+chapterMatch[1];continue;}
     const q=s.match(/^\s*(?:(?:Câu|Cau|Question|Q)\s*(\d+)\s*[.:)]?\s*|(\d+)\s*[.)]\s+)(.*)$/i);
-    if(q){finish();const clo=extractClo(s),parts=splitChoices(stripClo(q[3]||''));current={sourceNo:Number(q[1]||q[2])||out.length+1,body:parts.stem,choices:[],correct:'',clo,points:1,rawParagraphs:[s],reviewWarnings:[...(p.warnings||[])],conflicts:[],format:'docx',hasWordMath:p.hasWordMath,answerSource:'',cloSource:clo?'Word':''};appendChoices(parts.choices,fmt);continue;}
+    if(q){finish();const clo=extractClo(s),parts=splitChoices(stripClo(q[3]||''));current={sourceNo:Number(q[1]||q[2])||out.length+1,body:parts.stem,choices:[],correct:'',clo,chapter,points:1,rawParagraphs:[s],reviewWarnings:[...(p.warnings||[])],conflicts:[],format:'docx',hasWordMath:p.hasWordMath,answerSource:'',cloSource:clo?'Word':''};appendChoices(parts.choices,fmt);continue;}
     if(!current)continue;current.rawParagraphs.push(s);current.reviewWarnings.push(...(p.warnings||[]));if(p.hasWordMath)current.hasWordMath=true;
     const ans=s.match(/^\s*(?:Đáp\s*án|Dap\s*an|Answer)\s*[:\-]\s*([A-D])\b/i);if(ans){explicitAnswer=ans[1].toUpperCase();continue;}
     const clo=extractClo(s);if(!current.clo&&clo){current.clo=clo;current.cloSource='Word';}

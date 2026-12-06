@@ -7,3 +7,5 @@
 - Mất mạng: không chấp nhận câu trả lời sau deadline, giữ dữ liệu chưa gửi trên máy và thông báo khi server chấm phần đã nhận.
 - Kiểm thử DOCX thật, Word Equation, bảng, ảnh, MathType OLE/EMF/WMF (chưa hỗ trợ đầy đủ), TeX macro tùy biến/TikZ/ảnh phụ, Gemini thật, file mẫu Excel, browser và test tải; chưa hoàn thành bộ 30–50 file.
 - Không xóa migration, bảng hay dữ liệu cũ trong đợt nâng cấp. Chưa thay đổi các chức năng staff-admin/exam-retention live; xác minh khác biệt trước triển khai.
+
+- Ma trận chương × CLO: nhận nhãn Chương/Chapter dạng văn bản và cho chỉnh thủ công; không suy đoán chương theo nội dung. Chạy `node exam/tools/test-midterm.mjs` từ repo.

@@ -37,7 +37,7 @@ function fromParsed(q,index){
     bodyHtml:q.bodyHtml||textHtml(q.body||''),
     choices,
     correct:q.correct||'',
-    clo:normalizeClo(q.clo||''),
+    clo:normalizeClo(q.clo||''),chapter:String(q.chapter||'').trim().slice(0,80),
     points:Number(q.points??1),
     answerSource:q.answerSource||'',
     cloSource:q.cloSource||'',
@@ -107,12 +107,11 @@ function statusInfo(q){
 }
 
 function matrixHtml(rows){
-  const map=new Map();const total=rows.filter(x=>x.include).reduce((s,q)=>s+Math.max(0,Number(q.points)||0),0);
-  for(const q of rows.filter(x=>x.include)){
-    const key=q.clo||'Không gán CLO',v=map.get(key)||{count:0,points:0};
-    v.count++;v.points+=Number(q.points||0);map.set(key,v);
-  }
-  return `<div class="table-wrap"><table class="table"><thead><tr><th>CLO</th><th>Số câu</th><th>Trọng số</th><th>Tỷ trọng</th><th>Điểm tối đa /10</th></tr></thead><tbody>${[...map.entries()].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td>${v.count}</td><td>${Number(v.points.toFixed(2))}</td><td>${total?(100*v.points/total).toFixed(1):'—'}%</td><td>${total?(10*v.points/total).toFixed(2):'—'}</td></tr>`).join('')}</tbody></table></div>`;
+ const selected=rows.filter(x=>x.include),total=selected.reduce((s,q)=>s+Math.max(0,Number(q.points)||0),0),map=new Map(),byChapter=new Map();
+ for(const q of selected){const key=q.clo||'Không gán CLO',v=map.get(key)||{count:0,points:0};v.count++;v.points+=Number(q.points||0);map.set(key,v);const ch=q.chapter||'Chưa gán chương',m=byChapter.get(ch)||new Map();m.set(key,(m.get(key)||0)+1);byChapter.set(ch,m);}
+ const keys=[...map.keys()].sort((a,b)=>a.localeCompare(b,'vi',{numeric:true}));
+ return `<div class="table-wrap"><table class="table"><thead><tr><th>CLO</th><th>Số câu</th><th>Trọng số</th><th>Tỷ trọng</th><th>Điểm tối đa /10</th></tr></thead><tbody>${keys.map(k=>{const v=map.get(k);return `<tr><td>${escapeHtml(k)}</td><td>${v.count}</td><td>${Number(v.points.toFixed(2))}</td><td>${total?(100*v.points/total).toFixed(1):'—'}%</td><td>${total?(10*v.points/total).toFixed(2):'—'}</td></tr>`;}).join('')}</tbody></table></div><h4>Ma trận số câu theo chương và CLO</h4><div class="table-wrap"><table class="table"><thead><tr><th>Chương / mục</th>${keys.map(k=>`<th>${escapeHtml(k)}</th>`).join('')}<th>Tổng</th></tr></thead><tbody>${[...byChapter.entries()].sort(([a],[b])=>a.localeCompare(b,'vi',{numeric:true})).map(([ch,m])=>`<tr><td>${escapeHtml(ch)}</td>${keys.map(k=>`<td>${m.get(k)||0}</td>`).join('')}<td>${[...m.values()].reduce((a,b)=>a+b,0)}</td></tr>`).join('')}</tbody></table></div>`;
+
 }
 
 function warningBox(q){
@@ -131,7 +130,7 @@ function cardShell(q,index){
       </div>
       <div class="row wrap" style="align-items:flex-start">
         <div class="field" style="min-width:180px"><label style="min-height:20px">CLO <span class="muted">(tùy chọn)</span></label><input class="input" data-clo value="${escapeHtml(q.clo||'')}" placeholder="CLO1"><div class="muted" style="min-height:18px" data-clo-source>${q.cloSource?`Nguồn: ${escapeHtml(q.cloSource)}`:'Có thể để trống'}</div></div>
-        <div class="field" style="width:110px"><label style="min-height:20px">Điểm</label><input class="input" data-points type="number" min="0" step="0.25" value="${Number(q.points??1)}"><div class="muted" style="min-height:18px">&nbsp;</div></div>
+        <div class="field" style="width:125px"><label>Chương / mục</label><input class="input" data-chapter maxlength="80" value="${escapeHtml(q.chapter||'')}" placeholder="Chương 1"></div><div class="field" style="width:110px"><label style="min-height:20px">Điểm</label><input class="input" data-points type="number" min="0" step="0.25" value="${Number(q.points??1)}"><div class="muted" style="min-height:18px">&nbsp;</div></div>
         <div class="field" style="width:150px"><label style="min-height:20px">Đáp án đúng</label><select class="select" data-correct><option value="">-- Chọn --</option>${KEYS.map(k=>`<option value="${k}" ${q.correct===k?'selected':''}>${k}</option>`).join('')}</select><div class="muted" style="min-height:18px" data-answer-source>${q.answerSource?`Nguồn: ${escapeHtml(q.answerSource)}`:'&nbsp;'}</div></div>
       </div>
     </div>
@@ -242,7 +241,7 @@ export async function renderQuestionImportPage(ctx){
       }
       const include=card.querySelector('[data-include]');if(include)include.onchange=e=>{q.include=e.target.checked;syncSummary();scheduleSave();};
       const clo=card.querySelector('[data-clo]');if(clo)clo.oninput=e=>{q.clo=normalizeClo(e.target.value);q.cloSource='Giảng viên';q.conflicts=(q.conflicts||[]).filter(x=>x.field!=='clo');refreshCardStatus(card,q);syncSummary();scheduleSave();};
-      const points=card.querySelector('[data-points]');if(points)points.oninput=e=>{q.points=Number(e.target.value||0);syncSummary();scheduleSave();};
+      const chapter=card.querySelector('[data-chapter]');if(chapter)chapter.oninput=e=>{q.chapter=e.target.value.trim().slice(0,80);syncSummary();scheduleSave();};const points=card.querySelector('[data-points]');if(points)points.oninput=e=>{q.points=Number(e.target.value||0);syncSummary();scheduleSave();};
       const correct=card.querySelector('[data-correct]');if(correct)correct.onchange=e=>{q.correct=e.target.value;q.answerSource='Giảng viên';q.conflicts=(q.conflicts||[]).filter(x=>x.field!=='correct');refreshCardStatus(card,q);syncSummary();scheduleSave();};
       const num=card.querySelector('[data-source-no]');if(num)num.onchange=()=>{const v=Number(num.value);if(Number.isInteger(v)&&v>0){q.sourceNo=v;syncSummary();scheduleSave();}else num.value=q.sourceNo;};const approve=card.querySelector('[data-approve-review]');if(approve)approve.onclick=()=>{q.reviewApproved=true;refreshCardStatus(card,q);syncSummary();scheduleSave();toast(`Câu ${q.sourceNo}: đã xác nhận kiểm tra.`,'success');};
       const preview=card.querySelector('[data-preview-wrap]');if(preview)preview.ontoggle=e=>{if(e.currentTarget.open){q.bodyHtml=bodyEditor.getHTML();for(const c of q.choices){const ed=choiceEditors.get(c.key);if(ed)c.html=ed.getHTML();}paintPreview(card,q);}};
@@ -396,7 +395,7 @@ export async function renderQuestionImportPage(ctx){
         const q=selected[i];if(btn)btn.textContent=`Đang nhập ${i+1}/${selected.length}…`;
         const body=await sanitizeHtml(q.bodyHtml||''),choices=[];
         for(const c of q.choices)choices.push({key:c.key,html:await sanitizeHtml(c.html||'')});
-        await addQuestion(ws.paper,ws.version,{code:null,group_id:null,group_version_id:null,body_html:body,choices,correct_key:q.correct,points:q.points,metadata:{shuffle_choices:true,clo_code:q.clo||null,import_source:sourceFileName||null,import_format:q.format==='ai'?'ai':sourceFileName.toLowerCase().endsWith('.tex')?'tex':'docx',answer_source:q.answerSource||null,clo_source:q.cloSource||null,answer_file:answerFileName||null,source_question_no:q.sourceNo||null,review_approved:!!q.reviewApproved}},profile.id);
+        await addQuestion(ws.paper,ws.version,{code:null,group_id:null,group_version_id:null,body_html:body,choices,correct_key:q.correct,points:q.points,metadata:{shuffle_choices:true,clo_code:q.clo||null,chapter:q.chapter||null,import_source:sourceFileName||null,import_format:q.format==='ai'?'ai':sourceFileName.toLowerCase().endsWith('.tex')?'tex':'docx',answer_source:q.answerSource||null,clo_source:q.cloSource||null,answer_file:answerFileName||null,source_question_no:q.sourceNo||null,review_approved:!!q.reviewApproved}},profile.id);
       }
       saveUiState(draftKey,null);toast(`Đã nhập ${selected.length} câu vào đề.`,'success',5500);root.querySelector('[data-tab="paper"]')?.click();
     }catch(err){toast(errorMessage(err),'error',6500);setBusy(btn,false);}
