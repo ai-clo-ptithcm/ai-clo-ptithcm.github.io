@@ -14,6 +14,7 @@
     let liveTimer = null;
     let listRoot = null;
     let listSequence = 0;
+    let detailSequence = 0;
     const listContext = () => JSON.stringify([state.user?.id, subjectId(), state.space, state.view]);
 
     function examResultConfig(exam) {
@@ -260,20 +261,24 @@
     }
 
     async function openStudentExamDetail(examOrId) {
-      const ticket = ++listSequence;
+      const ticket = ++detailSequence;
+      const listTicket = listSequence;
       const context = listContext();
+      const current = () => ticket === detailSequence && listTicket === listSequence && context === listContext();
       try {
         clearLiveTimer();
         const examId = typeof examOrId === "string" ? examOrId : examOrId?.id;
         if (!examId) throw new Error("Không xác định được bài kiểm tra.");
         const { items, attempts } = await loadStudentExamData();
-        if (ticket !== listSequence || context !== listContext()) return;
+        if (!current()) return;
         const exam = items.find((x) => String(x.id) === String(examId));
         if (!exam) throw new Error("Bài kiểm tra không còn khả dụng.");
         const mine = attempts.filter((a) => a.exam_id === exam.id);
         const meta = attemptStatus(exam, mine);
         const root = activeRoot();
         if (!root) throw new Error("Không mở được trang chi tiết bài kiểm tra.");
+        // Only invalidate list controls after a detail was successfully loaded.
+        ++listSequence;
 
         const primaryAction = meta.open
           ? `<button type="button" class="primary" data-v122-resume="${exam.id}" data-attempt="${meta.open.id}">Tiếp tục làm bài</button>`
@@ -356,7 +361,7 @@
         if (typeof window.renderMath === "function") window.renderMath(root);
         return exam;
       } catch (e) {
-        showError(e);
+        if (ticket === detailSequence && context === listContext()) showError(e);
         return null;
       }
     }
