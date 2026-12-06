@@ -76,8 +76,9 @@ export async function renderExamDetail(root,profile,examId){
   root.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>mount(b.dataset.tab)));
 
   root.querySelector('[data-finalize]')?.addEventListener('click',async e=>{
-    if(!await confirmDialog({title:'Chốt kỳ thi',message:'Hệ thống sẽ kiểm tra thời gian, sinh viên, mật khẩu và đề; sau khi chốt, dữ liệu chuẩn bị sẽ bị khóa. Có thể mở lại nếu chưa có sinh viên bắt đầu làm bài.',confirmText:'Chốt kỳ thi'}))return;
-    const btn=e.currentTarget;setBusy(btn,true,'Đang kiểm tra…');
+    const btn=e.currentTarget;if(!btn||btn.disabled)return;
+    setBusy(btn,true,'Đang kiểm tra…');
+    if(!await confirmDialog({title:'Chốt kỳ thi',message:'Hệ thống sẽ kiểm tra thời gian, sinh viên, mật khẩu và đề; sau khi chốt, dữ liệu chuẩn bị sẽ bị khóa. Có thể mở lại nếu chưa có sinh viên bắt đầu làm bài.',confirmText:'Chốt kỳ thi'})){setBusy(btn,false);return;}
     try{
       const report=await runPreflight(exam.id,{allowDraftPapers:true});
       if(!report.ready){setBusy(btn,false);toast(`Chưa thể chốt: còn ${report.summary?.errors||0} lỗi cần xử lý.`,'error',6000);root.querySelector('[data-tab="preflight"]')?.click();return;}
@@ -87,8 +88,9 @@ export async function renderExamDetail(root,profile,examId){
   });
 
   root.querySelector('[data-reopen]')?.addEventListener('click',async e=>{
-    if(!await confirmDialog({title:'Mở lại chỉnh sửa',message:'Chỉ mở lại khi chưa có sinh viên bắt đầu làm bài. Các đề hiện tại sẽ trở lại trạng thái nháp để tiếp tục chỉnh.',confirmText:'Mở lại chỉnh sửa'}))return;
-    const btn=e.currentTarget;setBusy(btn,true,'Đang mở lại…');
+    const btn=e.currentTarget;if(!btn||btn.disabled)return;
+    setBusy(btn,true,'Đang mở lại…');
+    if(!await confirmDialog({title:'Mở lại chỉnh sửa',message:'Chỉ mở lại khi chưa có sinh viên bắt đầu làm bài. Các đề hiện tại sẽ trở lại trạng thái nháp để tiếp tục chỉnh.',confirmText:'Mở lại chỉnh sửa'})){setBusy(btn,false);return;}
     try{await setExamStatus(exam.id,'draft');toast('Đã mở lại kỳ thi để chỉnh sửa.','success');await renderExamDetail(root,profile,examId);}catch(err){toast(errorMessage(err),'error',6500);setBusy(btn,false);}
   });
 
@@ -97,8 +99,9 @@ export async function renderExamDetail(root,profile,examId){
     ['[data-finish]','closed','Kết thúc kiểm tra','Kết thúc nhận bài theo quy trình hiện có của máy chủ.']
   ]){
     root.querySelector(selector)?.addEventListener('click',async e=>{
-      if(!await confirmDialog({title:label,message,confirmText:label}))return;
-      const btn=e.currentTarget;setBusy(btn,true);
+      const btn=e.currentTarget;if(!btn||btn.disabled)return;
+      setBusy(btn,true);
+      if(!await confirmDialog({title:label,message,confirmText:label})){setBusy(btn,false);return;}
       try{await setExamStatus(exam.id,target);toast(label+' thành công.','success');await renderExamDetail(root,profile,examId);}
       catch(err){toast(errorMessage(err),'error',6000);setBusy(btn,false);}
     });
