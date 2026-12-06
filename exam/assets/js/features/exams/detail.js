@@ -10,11 +10,10 @@ import { renderSessions } from './sessions.js';
 import { renderRoster } from './roster.js';
 import { renderPaper } from './paper.js';
 import { renderQuestionImportPage } from './import-page.js';
-import { renderMembers } from './members.js';
 import { renderSources } from './sources.js';
 import { renderPreflight } from './preflight.js';
 
-const allTabs=[['overview','Tổng quan'],['roster','1. Danh sách SV'],['import','2. Tải đề Word / TeX'],['paper','3. Duyệt đề'],['preflight','Kiểm tra trước khi mở'],['sessions','Thời gian làm bài'],['sources','Tài liệu gốc'],['members','Nhân sự']];
+const allTabs=[['overview','Tổng quan'],['roster','1. Danh sách SV'],['import','2. Tải đề Word / TeX'],['paper','3. Duyệt đề'],['preflight','Kiểm tra trước khi mở'],['sessions','Thời gian làm bài'],['sources','Tài liệu gốc']];
 const STATUS_LABEL={draft:'Bản nháp — chưa mở',ready:'Sẵn sàng — đã chốt đề',live:'Đang mở kiểm tra',closed:'Đã kết thúc',archived:'Lưu trữ'};
 const STATUS_TYPE={ready:'info',live:'success',closed:'warning',archived:'warning'};
 
@@ -27,7 +26,7 @@ export async function renderExamDetail(root,profile,examId){
   const canManageExam=isSystemAdmin(profile)||rawMembership?.exam_role==='owner'||rawPerms.includes('manage_exam');
   const canFullPreflight=canManageExam||rawPerms.includes('manage_paper');
   const simple=exam.exam_type==='midterm'||/^MID-\d{6}$/.test(exam.code);
-  const tabs=allTabs.filter(([id])=>id!=='members'&&(!simple||id!=='sources')).filter(([id])=>id==='overview'||id==='sessions'||(id==='roster'&&hasAnyPermission(profile,rawMembership,'manage_roster'))||(id==='paper'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='import'&&exam.status==='draft'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='sources'&&hasAnyPermission(profile,rawMembership,'manage_assets'))||(id==='members'&&hasAnyPermission(profile,rawMembership,'manage_members'))||(id==='preflight'&&canFullPreflight));
+  const tabs=allTabs.filter(([id])=>(!simple||id!=='sources')).filter(([id])=>id==='overview'||id==='sessions'||(id==='roster'&&hasAnyPermission(profile,rawMembership,'manage_roster'))||(id==='paper'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='import'&&exam.status==='draft'&&hasAnyPermission(profile,rawMembership,'manage_paper'))||(id==='sources'&&hasAnyPermission(profile,rawMembership,'manage_assets'))||(id==='preflight'&&canFullPreflight));
   const key=`exam-tab:${examId}`;let active=loadUiState(key,exam.exam_type==='midterm'&&exam.status==='draft'?'roster':'overview');if(!tabs.some(t=>t[0]===active))active='overview';
   const finalize=canManageExam&&exam.status==='draft'?'<button class="btn btn-primary" data-finalize>Chốt đề và danh sách</button>':'';
   const open=canManageExam&&exam.status==='ready'?'<button class="btn btn-primary" data-open>Mở bài kiểm tra</button>':'';
@@ -71,7 +70,6 @@ export async function renderExamDetail(root,profile,examId){
     if(id==='paper'){await renderPaper(ctx);routePaperImportButton();}
     if(id==='import')await renderQuestionImportPage(ctx);
     if(id==='sources')await renderSources(ctx);
-    if(id==='members')await renderMembers(ctx);
     if(id==='preflight')await renderPreflight(ctx);
     freezePreparedControls(id);
   };

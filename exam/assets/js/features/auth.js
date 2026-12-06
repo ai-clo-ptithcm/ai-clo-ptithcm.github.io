@@ -1,4 +1,4 @@
-import { signInStaff,signOutStaff,getStaffContext } from '../core/supabase.js';
+import { signInStaff,signOutStaff,getStaffContext,invokeFunction } from '../core/supabase.js';
 import { studentApi,getDeviceId } from '../services/student-api.js';
 import { bootstrapService } from '../services/bootstrap.js';
 import { setState } from '../state.js';
@@ -18,8 +18,9 @@ export function renderAuth(root,mode='student'){
 }
 
 function mountStaff(host){
-  host.innerHTML=`<div class="stack"><div><h2>Đăng nhập giảng viên</h2><p class="muted">Quản lý bài kiểm tra và kết quả trong phạm vi được cấp quyền.</p></div><form id="staff-login" class="stack"><div class="field"><label>Email</label><input class="input" name="email" type="email" autocomplete="username" required></div><div class="field"><label>Mật khẩu</label><input class="input" name="password" type="password" autocomplete="current-password" required></div><button class="btn btn-primary" type="submit">Đăng nhập</button></form><div class="alert">Tài khoản phải được Admin kích hoạt trước khi sử dụng hệ thống thi.</div><div data-bootstrap-slot></div></div>`;
+  host.innerHTML=`<div class="stack"><div><h2>Đăng nhập giảng viên</h2><p class="muted">Quản lý bài kiểm tra và kết quả trong phạm vi được cấp quyền.</p></div><form id="staff-login" class="stack"><div class="field"><label>Email</label><input class="input" name="email" type="email" autocomplete="username" required></div><div class="field"><label>Mật khẩu</label><input class="input" name="password" type="password" autocomplete="current-password" required></div><button class="btn btn-primary" type="submit">Đăng nhập</button></form><div class="alert">Tài khoản phải được Admin kích hoạt trước khi sử dụng hệ thống thi.</div><button type="button" class="btn btn-secondary" data-activate>Kích hoạt tài khoản lần đầu</button><div data-bootstrap-slot></div></div>`;
   host.querySelector('#staff-login').addEventListener('submit',async e=>{e.preventDefault();const btn=e.currentTarget.querySelector('button[type=submit]');setBusy(btn,true);try{const fd=new FormData(e.currentTarget);await signInStaff(fd.get('email'),fd.get('password'));const {session,profile}=await getStaffContext();if(!profile?.active){await signOutStaff();throw new Error('Tài khoản chưa được Admin kích hoạt.');}setState({staff:session,profile});navigate('/');}catch(err){toast(errorMessage(err),'error');}finally{setBusy(btn,false);}});
+  host.querySelector('[data-activate]').onclick=()=>mountActivation(host);
   mountBootstrap(host.querySelector('[data-bootstrap-slot]'));
 }
 
@@ -46,4 +47,10 @@ function mountStudent(host){
   const form=host.querySelector('#student-login'),pin=form.elements.pin,legacy=form.elements.legacy;
   legacy.onchange=()=>{pin.required=!legacy.checked;pin.disabled=legacy.checked;host.querySelector('[data-pin-field]').hidden=legacy.checked;host.querySelector('[data-password-label]').textContent=legacy.checked?'Mã thi cũ':'Mật khẩu';};
   form.addEventListener('submit',async e=>{e.preventDefault();const btn=form.querySelector('button[type=submit]');setBusy(btn,true);try{const fd=new FormData(form);const data=await studentApi.login(String(fd.get('studentCode')||''),String(fd.get('accessCode')||''),getDeviceId(),legacy.checked?'':String(fd.get('pin')||''));if(data.status==='submitted'){host.innerHTML=`<div class="stack"><h2>Đã nộp bài</h2><p><strong>${escapeHtml(data.student?.fullName||'')}</strong></p><p>${escapeHtml(data.exam?.name||'')}</p>${data.scoreVisible?`<div class="stat-value">${escapeHtml(data.score)}</div>`:'<div class="alert">Kết quả chưa được công bố.</div>'}</div>`;return;}setState({studentSession:data});navigate('/student');}catch(err){toast(errorMessage(err),'error');}finally{setBusy(btn,false);}});
+}
+
+function mountActivation(host){
+ host.innerHTML=`<form id="activate-staff" class="stack"><h2>Kích hoạt tài khoản giảng viên</h2><p>Nhập mật khẩu khởi tạo và mã kích hoạt riêng do Admin cấp, sau đó đặt mật khẩu mới.</p><label>Email<input class="input" type="email" name="email" required></label><label>Mật khẩu khởi tạo<input class="input" type="password" name="initialPassword" required></label><label>Mã kích hoạt<input class="input" name="activationCode" autocomplete="off" required></label><label>Mật khẩu mới (ít nhất 12 ký tự)<input class="input" type="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary" type="submit">Kích hoạt</button><button class="btn btn-secondary" type="button" data-back>Quay lại đăng nhập</button></form>`;
+ host.querySelector('[data-back]').onclick=()=>mountStaff(host);
+ host.querySelector('form').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget,btn=form.querySelector('[type=submit]');setBusy(btn,true);try{const data=Object.fromEntries(new FormData(form));await invokeFunction('staff-activate',data);toast('Đã kích hoạt. Đăng nhập bằng mật khẩu mới.','success');mountStaff(host);}catch(err){toast(errorMessage(err),'error');}finally{setBusy(btn,false);}};
 }
