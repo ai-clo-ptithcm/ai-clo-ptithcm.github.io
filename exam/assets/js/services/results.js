@@ -1,4 +1,5 @@
 import { invokeFunction } from '../core/supabase.js';
+import { validateExportRows } from './workbook-results.js';
 import { downloadXlsx } from './spreadsheet.js';
 import { sanitizeHtml } from '../core/sanitize.js';
 
@@ -8,8 +9,8 @@ export const resultService={
   record:(examId,attemptId)=>call('record',{examId,attemptId}),
   detail:examId=>call('export-detail',{examId}),
   async exportSummary(examId,fileName='ket-qua.xlsx'){
-    const data=await call('list',{examId});
-    const rows=(data.rows||[]).map((x,i)=>({STT:i+1,MSSV:x.studentCode,'Họ tên':x.fullName,'Lớp':x.className||'','Ca':x.sessionName||'','Phòng':x.roomName||'','Trạng thái':x.status,'Bắt đầu':x.startedAt||'','Nộp bài':x.submittedAt||'','Số câu đã trả lời':x.answeredCount??0,'Số câu đúng':x.correctCount??'','Điểm':x.score??''}));
+    const data=await call('list',{examId});validateExportRows(data.rows||[]);
+    const rows=(data.rows||[]).map((x,i)=>({STT:i+1,MSSV:x.studentCode,'Họ tên':x.fullName,'Lớp':x.className||'','Ca':x.sessionName||'','Phòng':x.roomName||'','Trạng thái':x.status,'Bắt đầu':x.startedAt||'','Nộp bài':x.submittedAt||'','Số câu đã trả lời':x.answeredCount??0,'Số câu đúng':x.correctCount??'',...Object.fromEntries(Object.entries(x.cloScores||{}).map(([k,v])=>[k,Math.round(Number(v)*10)/10])),'Điểm':x.score==null?'':Math.round(Number(x.score)*10)/10}));
     await downloadXlsx(rows,fileName,'Tong hop');return data;
   },
   async exportDetail(examId,fileName='ket-qua-chi-tiet.xlsx'){

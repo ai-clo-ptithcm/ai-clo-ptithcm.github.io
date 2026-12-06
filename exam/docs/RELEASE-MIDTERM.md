@@ -9,3 +9,8 @@
 - Không xóa migration, bảng hay dữ liệu cũ trong đợt nâng cấp. Chưa thay đổi các chức năng staff-admin/exam-retention live; xác minh khác biệt trước triển khai.
 
 - Ma trận chương × CLO: nhận nhãn Chương/Chapter dạng văn bản và cho chỉnh thủ công; không suy đoán chương theo nội dung. Chạy `node exam/tools/test-midterm.mjs` từ repo.
+
+## Kiểm tra thực tế 06/12/2026
+- Backend student-exam v6 và exam-results v5 chưa dùng công thức CLO mới. Một bài demo đã nộp: 2/10, tổng trọng số 10, điểm 2.0, CLO 0–2–0. Không suy rộng sang đề có tổng trọng số khác 10.
+- Cần triển khai exam-results bản mới trước xuất chính thức; frontend chặn tổng hợp/BM16 nếu thiếu CLO hoặc tổng sai. Chi tiết chỉ lấy bài đã nộp, tính điểm từ phiên bản câu được giao; không ghi đè điểm DB. Không triển khai student-exam khi kỳ thi còn mở.
+- Excel: giữ sheet gốc, bổ sung sheet So cau dung, ghi 1 chữ số; không coi chưa nộp là 0. BM16 kiểm tra ô gộp/công thức, ghi chú 0 khi chọn cột. Chưa chạy xuất workbook thật qua trình duyệt.

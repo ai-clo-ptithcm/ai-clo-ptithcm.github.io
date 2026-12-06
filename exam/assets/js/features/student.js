@@ -31,7 +31,9 @@ async function mountExam(root,data){
   const attempt=data.attempt||{},total=Number(attempt.totalQuestions||0);
   const existing=mountedExams.get(root);if(existing?.attemptId===attempt.id&&existing.host?.isConnected)return;
   existing?.dispose();
-  if(!attempt.id||!total){try{const resumed=await studentApi.resume();data={...data,...resumed,attempt:{...attempt,...resumed.attempt}};setState({studentSession:data});}catch(e){toast(errorMessage(e),'error');return;}}
+  if(!attempt.id||!total){try{const resumed=await studentApi.resume();data={...data,...resumed,attempt:{...attempt,...resumed.attempt}};setState({studentSession:data});if(data.status!=='in_progress'){await renderStudent(root);return;}}catch(e){toast(errorMessage(e),'error');return;}}
+  if(!data.attempt?.id||!Number(data.attempt.totalQuestions)){root.innerHTML='<div class="boot-screen"><h2>Chưa nhận được đề</h2><p>Hãy thử kết nối lại.</p><button class="btn btn-secondary" data-retry-exam>Thử lại</button></div>';root.querySelector('[data-retry-exam]').onclick=()=>renderStudent(root);return;}
+  if(mountedExams.get(root)?.attemptId===data.attempt.id&&mountedExams.get(root)?.host?.isConnected)return;
   const queue=createAutosaveQueue(data.attempt.id);let current=1,question=null,serverOffset=Date.parse(data.serverNow||new Date().toISOString())-Date.now(),deadline=Date.parse(data.attempt.deadlineAt||data.attempt.deadline_at||''),disposed=false,submitting=false;
   const cache=new Map(),inFlight=new Map();let loadSeq=0,loadingNo=null,paintedNo=null,heartbeatBusy=false,lastTabEvent=0;
   const knownAnswers=new Map(Object.entries(queue.getAnswers()).map(([k,v])=>[Number(k),v]));
@@ -59,7 +61,7 @@ async function mountExam(root,data){
     if(!hit)host.innerHTML='<div class="empty-state">Đang tải câu hỏi…</div>';
     try{
       const res=await fetchQuestion(target,{force});if(seq!==loadSeq||disposed)return;
-      const nextDeadline=Date.parse(res.deadlineAt||'');if(Number.isFinite(nextDeadline))deadline=nextDeadline;
+      const nextDeadline=Date.parse(res.deadlineAt||'');if(!hit&&Number.isFinite(nextDeadline))deadline=nextDeadline;
       const serverTime=Date.parse(res.serverNow||'');if(Number.isFinite(serverTime)&&!hit)serverOffset=serverTime-Date.now();
       question=res.question;const local=knownAnswers.get(target);
       const useLocal=local&&Number(local.clientSeq||0)>=Number(question.clientSeq||0);
