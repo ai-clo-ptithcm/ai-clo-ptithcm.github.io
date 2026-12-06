@@ -33,7 +33,11 @@ export async function signOutStaff(){
 
 export async function invokeFunction(name,body,options={}){
   const {data,error}=await supabase.functions.invoke(name,{body,...options});
-  if(error) throw error;
+  if(error){
+    let detail=null;try{detail=await error.context?.clone().json();}catch{}
+    if(detail?.error)throw Object.assign(new Error(String(detail.error)),{status:error.context?.status});
+    throw error;
+  }
   if(data?.error) throw new Error(data.error);
   return data;
 }

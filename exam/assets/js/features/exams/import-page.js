@@ -386,11 +386,13 @@ export async function renderQuestionImportPage(ctx){
     if(blocking.length)return toast(`Còn ${blocking.length} lỗi bắt buộc cần sửa trước khi nhập. CLO không bắt buộc.`,'error',6000);
     const pending=selected.filter(q=>pendingNotices(q).length).length;
     const message=pending?`Có ${pending} câu còn cảnh báo chưa bấm “Đã kiểm tra – OK”. Cảnh báo không chặn nhập. Vẫn nhập ${selected.length} câu?`:`Nhập ${selected.length} câu vào bản nháp hiện tại?`;
+    const btn=e.currentTarget;
     if(!await confirmDialog({title:'Xác nhận nhập đề',message,confirmText:'Nhập đề'}))return;
-    const btn=e.currentTarget;setBusy(btn,true,'Đang nhập…');
+    if(autoBusy)return;autoBusy=true;setBusy(btn,true,'Đang nhập…');
     try{
-      if(sourceFile)await storageService.upload({examId:exam.id,file:sourceFile,kind:'source',metadata:{purpose:'import_source',session_id:sessionId}});
-      if(answerFile)await storageService.upload({examId:exam.id,file:answerFile,kind:'source',metadata:{purpose:'answer_key',session_id:sessionId,source_file:sourceFileName||null}});
+      const archiveWarnings=[];
+      for(const [file,metadata] of [[sourceFile,{purpose:'import_source',session_id:sessionId}],[answerFile,{purpose:'answer_key',session_id:sessionId,source_file:sourceFileName||null}]]){if(file)try{await storageService.upload({examId:exam.id,file,kind:'source',metadata});}catch(err){archiveWarnings.push(file.name+': '+errorMessage(err));}}
+      if(archiveWarnings.length)toast('Không lưu được file gốc; vẫn nhập nội dung đã duyệt. '+archiveWarnings.join(' · '),'error',9000);
       for(let i=0;i<selected.length;i++){
         const q=selected[i];if(btn)btn.textContent=`Đang nhập ${i+1}/${selected.length}…`;
         const body=await sanitizeHtml(q.bodyHtml||''),choices=[];
@@ -399,6 +401,7 @@ export async function renderQuestionImportPage(ctx){
       }
       saveUiState(draftKey,null);toast(`Đã nhập ${selected.length} câu vào đề.`,'success',5500);root.querySelector('[data-tab="paper"]')?.click();
     }catch(err){toast(errorMessage(err),'error',6500);setBusy(btn,false);}
+    finally{autoBusy=false;}
   };
 
   if(saved?.rows?.length){

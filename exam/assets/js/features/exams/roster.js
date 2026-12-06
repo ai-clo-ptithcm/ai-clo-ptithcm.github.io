@@ -40,26 +40,41 @@ function importModal(ctx,rooms){
   const {exam,sessions,reload}=ctx;
   const simple=/^MID-\d{6}$/.test(exam.code);
   if(!sessions.length||!rooms.length)return toast('Cần tạo ca thi và phòng thi trước.','error');
-  openModal({title:'Import danh sách sinh viên',body:`<div class="stack"><div class="alert">${simple?'File cần MSSV, họ tên; lớp là tùy chọn.':'File có thể dùng MSSV, họ tên, lớp, ca và phòng.'}</div><div class="field"><label>File Excel hoặc CSV</label><input id="roster-file" class="input" type="file" accept=".xlsx,.xls,.csv" required></div><div id="roster-preview" class="muted">Chưa chọn file.</div></div>`,footer:'<button class="btn btn-secondary" data-cancel>Hủy</button><button class="btn btn-primary" data-import disabled>Import</button>',onMount(modal){
-    let prepared=[];
+  openModal({title:'Import danh sách sinh viên',wide:true,body:`<div class="stack"><div class="alert">${simple?'File cần MSSV, họ tên; lớp là tùy chọn.':'File có thể dùng MSSV, họ tên, lớp, ca và phòng.'}</div><div class="field"><label>File Excel hoặc CSV</label><input id="roster-file" class="input" type="file" accept=".xlsx,.xls,.csv" required></div><div id="roster-preview" class="muted">Chưa chọn file.</div></div>`,footer:'<button class="btn btn-secondary" data-cancel>Hủy</button><button class="btn btn-primary" data-import disabled>Nhập danh sách vào hệ thống</button>',onMount(modal){
+    let prepared=[],readSeq=0,importing=false;
     const fileInput=modal.querySelector('#roster-file'),preview=modal.querySelector('#roster-preview'),btn=modal.querySelector('[data-import]');
     modal.querySelector('[data-cancel]').onclick=closeModal;
     fileInput.onchange=async()=>{
-      btn.disabled=true;prepared=[];
+      const seq=++readSeq;btn.disabled=true;prepared=[];preview.textContent='Đang đọc Excel/CSV…';
       try{
-        const rows=await readRosterSheet(fileInput.files[0]),sessionByName=new Map(sessions.map(s=>[String(s.name).trim().toLowerCase(),s])),roomByKey=new Map(rooms.map(r=>[`${r.sessionId}|${String(r.name).trim().toLowerCase()}`,r])),issues=[];
+        const rows=await readRosterSheet(fileInput.files[0]),sessionByName=new Map(sessions.map(s=>[String(s.name).trim().toLowerCase(),s])),roomByKey=new Map(rooms.map(r=>[`${r.sessionId}|${String(r.name).trim().toLowerCase()}`,r])),issues=[],seen=new Set();if(seq!==readSeq)return;
         for(let i=0;i<rows.length;i++){
-          const row=rows[i],studentCode=String(pick(row,['MSSV','Mã sinh viên','Ma sinh vien','SBD','Số báo danh'])||'').trim(),fullRaw=pick(row,['Họ tên','Họ và tên','Ho ten','Full name']),family=pick(row,['Họ lót','Họ đệm','Họ và tên đệm','Họ','Ho']),given=pick(row,['Tên','Ten']),fullName=String(fullRaw||`${family||''} ${given||''}`).trim(),className=String(pick(row,['Lớp','Lop','Class'])||'').trim(),sessionName=String(pick(row,['Ca','Ca thi'])||'').trim(),roomName=String(pick(row,['Phòng','Phong','Phòng thi','Phong thi'])||'').trim();
+          const row=rows[i],studentCode=String(pick(row,['MSSV','Mã sinh viên','Mã SV','Ma sinh vien','SBD','Số báo danh'])||'').trim(),fullRaw=pick(row,['Họ tên','Họ và tên','Ho ten','Full name']),family=pick(row,['Họ lót','Họ đệm','Họ và tên đệm','Họ','Ho']),given=pick(row,['Tên','Ten']),fullName=String(fullRaw||`${family||''} ${given||''}`).trim(),className=String(pick(row,['Lớp','Lop','Class'])||'').trim(),sessionName=String(pick(row,['Ca','Ca thi'])||'').trim(),roomName=String(pick(row,['Phòng','Phong','Phòng thi','Phong thi'])||'').trim();
           if(!studentCode&&!fullName)continue;
+          if(seen.has(studentCode.toUpperCase())){issues.push('Dòng '+(row.__row||i+2)+': MSSV trùng '+studentCode);continue;}if(studentCode)seen.add(studentCode.toUpperCase());
           const session=simple?sessions[0]:sessionName?sessionByName.get(sessionName.toLowerCase()):sessions.length===1?sessions[0]:null,candidateRooms=session?rooms.filter(r=>r.sessionId===session.id):[],room=simple?candidateRooms[0]:roomName&&session?roomByKey.get(`${session.id}|${roomName.toLowerCase()}`):candidateRooms.length===1?candidateRooms[0]:null;
           if(!studentCode||!fullName||!session||!room){issues.push(`Dòng ${row.__row||i+2}: ${studentCode||'(thiếu MSSV)'} — thiếu thông tin bắt buộc.`);continue;}
           prepared.push({studentCode,fullName,className,sessionId:session.id,roomId:room.id});
         }
         if(issues.length)preview.innerHTML=`<div class="alert alert-danger"><strong>${issues.length} dòng cần sửa.</strong><br>${issues.slice(0,8).map(escapeHtml).join('<br>')}${issues.length>8?'<br>…':''}</div><p>Đã nhận hợp lệ: ${prepared.length} dòng.</p>`;
-        else preview.innerHTML=`<div class="alert alert-success">Đã đọc <strong>${prepared.length}</strong> sinh viên. Không phát hiện lỗi dữ liệu.</div>`;
+        else preview.innerHTML=`<div class="alert alert-success">Đã đọc <strong>${prepared.length}</strong> sinh viên từ sheet ${escapeHtml(rows.sheetName||'')}, tiêu đề dòng ${rows.headerRow||'?'}. Bấm nút nhập để lưu danh sách.</div>`;
+        if(prepared.length)preview.innerHTML+=`<div class="table-wrap" style="max-height:45vh;overflow:auto"><table class="table"><thead><tr><th>STT</th><th>MSSV</th><th>Họ tên</th><th>Lớp</th></tr></thead><tbody>${prepared.map((s,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(s.studentCode)}</td><td>${escapeHtml(s.fullName)}</td><td>${escapeHtml(s.className||'')}</td></tr>`).join('')}</tbody></table></div>`;
+        btn.textContent='Nhập '+prepared.length+' sinh viên';
         btn.disabled=!prepared.length||issues.length>0;
-      }catch(e){preview.innerHTML=`<div class="alert alert-danger">${escapeHtml(errorMessage(e))}</div>`;}
+      }catch(e){if(seq===readSeq)preview.innerHTML=`<div class="alert alert-danger">Lỗi đọc Excel: ${escapeHtml(errorMessage(e))}</div>`;}
     };
-    btn.onclick=async()=>{setBusy(btn,true,'Đang import…');try{const original=fileInput.files[0];const res=await operations.importRoster(exam.id,prepared);if(/\.xlsx$/i.test(original.name)){try{await storageService.upload({examId:exam.id,file:original,kind:'source',metadata:{purpose:'roster_original'}});}catch(e){toast('Đã nhập danh sách nhưng chưa lưu được Excel gốc. Có thể tải lại mẫu ở trang kết quả.','error',7000);}}toast(`Đã import: ${res.created} mới, ${res.updated} cập nhật.`,'success');closeModal();if(res.newCodes?.length)showCodes(res.newCodes,sessions,rooms,exam);await reload();}catch(e){toast(errorMessage(e),'error');setBusy(btn,false);}};
+    btn.onclick=async()=>{
+      if(importing||!prepared.length||btn.disabled)return;importing=true;const original=fileInput.files[0],batch=prepared.slice();fileInput.disabled=true;setBusy(btn,true,'Đang ghi danh sách…');
+      try{
+        const res=await operations.importRoster(exam.id,batch);
+        closeModal();
+        // Refresh the visible roster immediately; optional archival must not block saved students.
+        try{await reload();}catch(e){toast('Đã lưu danh sách nhưng chưa tải lại được bảng. Hãy làm mới trang.','error',7000);}
+        toast('Đã lưu: '+res.created+' mới, '+res.updated+' cập nhật.','success');
+        if(res.newCodes?.length)showCodes(res.newCodes,sessions,rooms,exam);
+        if(/\.xlsx$/i.test(original?.name||'')){try{await storageService.upload({examId:exam.id,file:original,kind:'source',metadata:{purpose:'roster_original'}});}catch(e){toast('Đã lưu sinh viên, nhưng chưa lưu Excel gốc: '+errorMessage(e),'error',7000);}}
+      }catch(e){preview.insertAdjacentHTML('afterbegin','<div class="alert alert-danger">Không ghi được danh sách: '+escapeHtml(errorMessage(e))+'</div>');toast(errorMessage(e),'error',7000);setBusy(btn,false);}
+      finally{importing=false;fileInput.disabled=false;}
+    };
   }});
 }
