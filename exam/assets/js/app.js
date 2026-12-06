@@ -61,6 +61,7 @@ async function renderRoute(route){
   try{
     if(route.name==='student'){
       const {renderStudent}=await featureLoaders.student();
+      if(seq!==routeSeq)return;
       await renderStudent(root);
       return;
     }
