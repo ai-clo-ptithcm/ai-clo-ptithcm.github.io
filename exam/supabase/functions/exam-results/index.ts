@@ -1,3 +1,4 @@
+import { gradeAttempt } from "../_shared/grading.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2.116.0";
 
 const URL=Deno.env.get('SUPABASE_URL')!;
@@ -15,9 +16,27 @@ async function scope(req:Request,examId:string,permission='view_results'){const 
 async function assetUrls(metadata:any){const ids=Array.isArray(metadata?.asset_ids)?metadata.asset_ids.filter(Boolean):[];if(!ids.length)return[];const {data:assets,error}=await db.from('exam_assets').select('*').in('id',ids).is('deleted_at',null);if(error)throw error;const r=[];for(const a of assets||[]){if(a.provider!=='supabase')continue;const s=await db.storage.from(a.bucket).createSignedUrl(a.object_path,900);if(s.data?.signedUrl)r.push({id:a.id,kind:a.kind,mimeType:a.mime_type,url:s.data.signedUrl});}return r;}
 async function examContext(examId:string){const {data,error}=await db.from('exams').select('*').eq('id',examId).single();if(error)throw error;return data;}
 
-async function studentsInScope(examId:string,s:{all:boolean,sessionIds:string[]}){let q=db.from('exam_students').select('id,student_code,full_name,class_name,session_id,room_id').eq('exam_id',examId);if(!s.all){if(!s.sessionIds.length)return[];q=q.in('session_id',s.sessionIds);}const {data,error}=await q;if(error)throw error;return data||[];}
+async function studentsInScope(examId:string,s:{all:boolean,sessionIds:string[]}){let q=db.from('exam_students').select('id,student_code,full_name,class_name,session_id,room_id').eq('exam_id',examId);if(!s.all){if(!s.sessionIds.length)return[];q=q.in('session_id',s.sessionIds);}const rows:any[]=[];for(let i=0;;i+=500){const {data,error}=await q.order('id').range(i,i+499);if(error)throw error;rows.push(...(data||[]));if((data||[]).length<500)break;}return rows;}
 
-async function list(req:Request,b:any){const examId=String(b.examId||'');const {scope:s}=await scope(req,examId,'view_results');const exam=await examContext(examId);const students=await studentsInScope(examId,s);const ids=students.map((x:any)=>x.id);if(!ids.length)return out(req,{exam,rows:[]});const {data:attempts,error:ae}=await db.from('exam_attempts').select('*').in('exam_student_id',ids).order('created_at');if(ae)throw ae;const sessionIds=[...new Set(students.map((x:any)=>x.session_id))],roomIds=[...new Set(students.map((x:any)=>x.room_id))];const [sr,rr]=await Promise.all([db.from('exam_sessions').select('id,name,starts_at,ends_at').in('id',sessionIds),db.from('exam_rooms').select('id,name').in('id',roomIds)]);if(sr.error)throw sr.error;if(rr.error)throw rr.error;const sm=new Map((sr.data||[]).map(x=>[x.id,x])),rm=new Map((rr.data||[]).map(x=>[x.id,x])),stm=new Map(students.map((x:any)=>[x.id,x]));const rows=(attempts||[]).map(a=>{const st:any=stm.get(a.exam_student_id);return {attemptId:a.id,studentCode:st?.student_code,fullName:st?.full_name,className:st?.class_name,sessionId:a.session_id,sessionName:sm.get(a.session_id)?.name,roomName:rm.get(a.room_id)?.name,status:a.status,startedAt:a.started_at,submittedAt:a.submitted_at,deadlineAt:a.deadline_at,score:a.score,correctCount:a.correct_count,answeredCount:a.answered_count};});return out(req,{exam,rows});}
+async function fetchInBatches(table:string,cols:string,key:string,ids:string[]){
+ const out:any[]=[];const unique=[...new Set(ids)];
+ for(let i=0;i<unique.length;i+=100){const part=unique.slice(i,i+100);for(let start=0;;start+=500){const r=await db.from(table).select(cols).in(key,part).order(table==='attempt_answers'?'attempt_question_id':'id').range(start,start+499);if(r.error)throw r.error;out.push(...(r.data||[]));if((r.data||[]).length<500)break;}}
+ return out;
+}
+async function list(req:Request,b:any){
+ const examId=String(b.examId||''),{scope:s}=await scope(req,examId,'view_results'),exam=await examContext(examId),students=await studentsInScope(examId,s);
+ if(!students.length)return out(req,{exam,rows:[]});
+ const [attempts,sessions,rooms]=await Promise.all([fetchInBatches('exam_attempts','*','exam_student_id',students.map(x=>x.id)),fetchInBatches('exam_sessions','id,name,starts_at,ends_at','id',students.map(x=>x.session_id)),fetchInBatches('exam_rooms','id,name','id',students.map(x=>x.room_id))]);
+ const submitted=attempts.filter(a=>a.status==='submitted'),aqs=await fetchInBatches('attempt_questions','id,attempt_id,question_version_id','attempt_id',submitted.map(a=>a.id));
+ const [qvs,answers]=await Promise.all([fetchInBatches('question_versions','id,points,correct_key,metadata','id',aqs.map(a=>a.question_version_id)),fetchInBatches('attempt_answers','attempt_question_id,selected_key','attempt_question_id',aqs.map(a=>a.id))]);
+ const qvm=new Map(qvs.map(q=>[q.id,q])),am=new Map(answers.map(a=>[a.attempt_question_id,a.selected_key])),byAttempt=new Map<string,any[]>();
+ for(const aq of aqs){const q=qvm.get(aq.question_version_id);if(!q)throw new Error('Thiếu phiên bản câu hỏi trong hồ sơ.');const arr=byAttempt.get(aq.attempt_id)||[];arr.push({points:q.points,clo:q.metadata?.clo_code,selected:am.get(aq.id),correctKey:q.correct_key});byAttempt.set(aq.attempt_id,arr);}
+ const byStudent=new Map<string,any>();for(const a of attempts.sort((x,y)=>String(x.created_at).localeCompare(String(y.created_at))))byStudent.set(a.exam_student_id,a);
+ const sm=new Map(sessions.map(x=>[x.id,x])),rm=new Map(rooms.map(x=>[x.id,x]));
+ const rows=students.map(st=>{const a=byStudent.get(st.id),items=a?byAttempt.get(a.id):null,g=items?.length?gradeAttempt(items,exam.exam_type==='midterm'):null;return {attemptId:a?.id||null,studentCode:st.student_code,fullName:st.full_name,className:st.class_name,sessionId:st.session_id,sessionName:sm.get(st.session_id)?.name,roomName:rm.get(st.room_id)?.name,status:a?.status||(['closed','archived'].includes(exam.status)?'absent':'not_started'),startedAt:a?.started_at||null,submittedAt:a?.submitted_at||null,deadlineAt:a?.deadline_at||null,score:g?.score??a?.score??null,correctCount:g?.correctCount??a?.correct_count??null,answeredCount:g?.answeredCount??a?.answered_count??0,cloScores:g?.cloScores||{},cloMax:g?.cloMax||{},cloCorrect:g?.cloCorrect||{},cloCounts:g?.cloCounts||{}};});
+ return out(req,{exam,rows});
+}
+
 
 async function attemptContext(examId:string,attemptId:string){const {data:a,error:ae}=await db.from('exam_attempts').select('*').eq('id',attemptId).single();if(ae)throw ae;const {data:s,error:se}=await db.from('exam_students').select('*').eq('id',a.exam_student_id).single();if(se)throw se;if(s.exam_id!==examId)throw Object.assign(new Error('Bài thi không thuộc kỳ thi.'),{status:403});return {a,s};}
 

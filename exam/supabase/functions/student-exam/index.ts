@@ -1,4 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2.116.0";
+import { gradeAttempt } from "../_shared/grading.ts";
 import { midtermPin,credentialHash,constantEqual } from "../_shared/midterm.ts";
 
 const SUPABASE_URL=Deno.env.get('SUPABASE_URL')!;
@@ -222,12 +223,14 @@ async function submit(req:Request,auto=false){
   const ids=(aqs||[]).map(x=>x.id),qvIds=(aqs||[]).map(x=>x.question_version_id);
   const [{data:answers,error:aErr},{data:qvs,error:vErr}]=await Promise.all([
     ids.length?supabase.from('attempt_answers').select('*').in('attempt_question_id',ids):Promise.resolve({data:[],error:null} as any),
-    qvIds.length?supabase.from('question_versions').select('id,correct_key,points').in('id',qvIds):Promise.resolve({data:[],error:null} as any)
+    qvIds.length?supabase.from('question_versions').select('id,correct_key,points,metadata').in('id',qvIds):Promise.resolve({data:[],error:null} as any)
   ]);if(aErr)throw aErr;if(vErr)throw vErr;
-  const ansMap=new Map((answers||[]).map((x:any)=>[x.attempt_question_id,x.selected_key]));const qvMap=new Map((qvs||[]).map((x:any)=>[x.id,x]));let score=0,correct=0,answered=0;
-  for(const aq of aqs||[]){const selected=ansMap.get(aq.id);if(selected!=null)answered++;const qv=qvMap.get(aq.question_version_id);if(qv&&selected===qv.correct_key){correct++;score+=Number(qv.points||0);}}
+  const ansMap=new Map((answers||[]).map((x:any)=>[x.attempt_question_id,x.selected_key]));const qvMap=new Map((qvs||[]).map((x:any)=>[x.id,x]));
+  const ctxBefore=await contextFromAttempt(attempt);
+  const g=gradeAttempt((aqs||[]).map(aq=>{const q:any=qvMap.get(aq.question_version_id);if(!q)throw new Error('Thiếu phiên bản câu hỏi.');return {points:q.points,clo:q.metadata?.clo_code,selected:ansMap.get(aq.id),correctKey:q.correct_key};}),ctxBefore.exam.exam_type==='midterm');
+  const {score,correctCount:correct,answeredCount:answered}=g;
   const status='submitted',submittedAt=new Date().toISOString();const {data:done,error:dErr}=await supabase.from('exam_attempts').update({status,submitted_at:submittedAt,score,correct_count:correct,answered_count:answered}).eq('id',attempt.id).select().single();if(dErr)throw dErr;
-  await supabase.from('attempt_events').insert({attempt_id:attempt.id,event_type:auto?'auto_submitted':'submitted',payload:{score,correct,answered}});
+  await supabase.from('attempt_events').insert({attempt_id:attempt.id,event_type:auto?'auto_submitted':'submitted',payload:{score,correct,answered,cloScores:g.cloScores,cloMax:g.cloMax}});
   await supabase.from('attempt_sessions').update({revoked_at:submittedAt}).eq('attempt_id',attempt.id).is('revoked_at',null);
   const ctx=await contextFromAttempt(done);const show=ctx.exam.score_visibility==='immediate'||(ctx.exam.score_visibility==='after_close'&&ctx.exam.status==='closed');
   return json(req,{status:'submitted',score:show?score:null,scoreVisible:show,correctCount:show?correct:null,answeredCount:answered,submittedAt});
