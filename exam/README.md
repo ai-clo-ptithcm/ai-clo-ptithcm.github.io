@@ -5,8 +5,8 @@ Hệ thống thi trực tuyến tách biệt về nghiệp vụ và backend vớ
 ## Phạm vi V1
 
 - Thi giữa kỳ, cuối kỳ và kỳ thi khác.
-- Một kỳ thi có nhiều ca; một ca có nhiều phòng và đúng một đề đang sử dụng.
-- Mỗi sinh viên dùng MSSV + mã thi riêng theo kỳ thi; sinh viên không dùng Supabase Auth.
+- Kiểm tra giữa kỳ mặc định một ca, một phòng, một đề; giữ cấu trúc nhiều ca/phòng để tương thích.
+- Sinh viên dùng PIN + MSSV + mật khẩu tạm; sinh viên không dùng Supabase Auth.
 - Mỗi sinh viên có thứ tự câu và đáp án được trộn ổn định riêng.
 - Toán/Lý/Triết dùng đề trắc nghiệm rich editor; Vật lý hỗ trợ ảnh.
 - Anh văn dùng cấu trúc Part / passage / audio / nhóm câu tương tự TOEIC Full Test.
@@ -14,7 +14,7 @@ Hệ thống thi trực tuyến tách biệt về nghiệp vụ và backend vớ
 - Local-first autosave, server deadline, cho chuyển máy nhưng không reset thời gian.
 - Hotfix đề trong khi thi có versioning; sinh viên đã xem câu giữ bản cũ.
 - Xuất Excel tổng hợp/chi tiết và dựng lại đúng đề đã trộn của từng sinh viên để in/lưu PDF.
-- Không sử dụng AI.
+- Gemini hỗ trợ nhận diện vùng lỗi và tìm câu còn thiếu; giảng viên duyệt trước khi nhập.
 
 ## Backend
 
@@ -49,7 +49,8 @@ Không tạo file vá kiểu `fix-v2.js`, `patch-v3.css`. Thay đổi phải đi
 - `exam-operations`: roster, cấp mã, khóa/mở, chuyển máy, mở lại bài.
 - `paper-hotfix`: áp dụng version mới cho bài chưa xem câu.
 - `exam-results`: kết quả, hồ sơ đối chiếu, dữ liệu export.
-- `staff-admin`: quản lý nhiều Admin/Khảo thí/GV/Giám thị.
+- `staff-admin`: Admin tạo và quản lý tài khoản giảng viên, nhập hàng loạt, nâng quyền.
+- `staff-activate`: kích hoạt lần đầu bằng mã riêng, đặt mật khẩu cá nhân.
 - `exam-preflight`: kiểm tra trước thi và health check.
 
 ## Quy tắc phát triển
