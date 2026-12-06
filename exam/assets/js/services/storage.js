@@ -4,6 +4,11 @@ import { supabase } from '../core/supabase.js';
 function safeName(name='file'){
   return name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g,'-').replace(/-+/g,'-').slice(-120)||'file';
 }
+const SOURCE_MIME={tex:'text/plain',txt:'text/plain',csv:'text/csv',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xls:'application/vnd.ms-excel',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pdf:'application/pdf',zip:'application/zip'};
+export function uploadMime(file,kind){
+ const ext=String(file?.name||'').split('.').pop().toLowerCase();
+ return (kind==='source'&&SOURCE_MIME[ext])||file.type||'application/octet-stream';
+}
 function safeId(value=''){return String(value||'').replace(/[^a-fA-F0-9-]/g,'');}
 async function scopedMetadata(examId,metadata={}){
   const out={...(metadata||{})};if(out.session_id)return out;
@@ -22,10 +27,13 @@ class StorageAdapter{
     const effectiveMetadata=await scopedMetadata(examId,metadata),sessionId=safeId(effectiveMetadata?.session_id||'');
     const base=sessionId?`exams/${examId}/sessions/${sessionId}/${kind}`:`exams/${examId}/${kind}`;
     const objectPath=`${base}/${crypto.randomUUID()}-${safeName(file.name)}`;
-    const {error:uploadError}=await supabase.storage.from(CONFIG.storageBucket).upload(objectPath,file,{cacheControl:'3600',upsert:false,contentType:file.type||undefined});
+    const mime=uploadMime(file,kind);
+    // Storage SDK uses multipart for File/Blob; set the MIME on the actual payload as well.
+    const payload=file.type===mime?file:new Blob([file],{type:mime});
+    const {error:uploadError}=await supabase.storage.from(CONFIG.storageBucket).upload(objectPath,payload,{cacheControl:'3600',upsert:false,contentType:mime});
     if(uploadError) throw uploadError;
     const user=(await supabase.auth.getUser()).data.user;
-    const {data,error}=await supabase.from('exam_assets').insert({exam_id:examId,provider:'supabase',bucket:CONFIG.storageBucket,object_path:objectPath,kind,mime_type:file.type||null,size_bytes:file.size,original_name:file.name,metadata:effectiveMetadata,created_by:user?.id}).select().single();
+    const {data,error}=await supabase.from('exam_assets').insert({exam_id:examId,provider:'supabase',bucket:CONFIG.storageBucket,object_path:objectPath,kind,mime_type:mime,size_bytes:file.size,original_name:file.name,metadata:effectiveMetadata,created_by:user?.id}).select().single();
     if(error){await supabase.storage.from(CONFIG.storageBucket).remove([objectPath]);throw error;}
     return data;
   }
