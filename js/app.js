@@ -29,6 +29,7 @@ function closeDrawer(){drawerStack.length=0;renderDrawerFrame()}
 function confirmAction(title,message,{confirmLabel='Xác nhận',danger=false}={}){return new Promise(resolve=>{let d=$('#confirmDialog'),ok=$('#confirmOk'),cancel=$('#confirmCancel');$('#confirmTitle').textContent=title||'Xác nhận thao tác';$('#confirmMessage').textContent=message||'';ok.textContent=confirmLabel;ok.className=danger?'danger':'primary';let finish=v=>{ok.onclick=null;cancel.onclick=null;d.oncancel=null;if(d.open)d.close();resolve(v)};ok.onclick=()=>finish(true);cancel.onclick=()=>finish(false);d.oncancel=e=>{e.preventDefault();finish(false)};if(!d.open)d.showModal()})}
 async function q(table,select='*',build=x=>x){let r=await build(db.from(table).select(select));if(r.error)throw r.error;return r.data||[]}
 
+let authEventVersion=0,bootGeneration=0,bootTask=null,bootUserId='';
 document.addEventListener('DOMContentLoaded',init);
 async function init(){
  if(!db){return err('Không tải được thư viện Supabase. Hãy kiểm tra kết nối mạng.')}
@@ -37,21 +38,49 @@ async function init(){
  $('#drawerClose').onclick=closeDrawer;$('#drawerBack').onclick=backDrawer;$('#drawerExpand').onclick=()=>$('#sideDrawer').classList.toggle('expanded');$('#drawerBackdrop').onclick=closeDrawer;
  $('#menuBtn').onclick=()=>$('aside').classList.toggle('open'); $('#subjectSelect').onchange=e=>{state.subjectId=e.target.value;localStorage.setItem('aiclo_subject',state.subjectId);render()};
  $('#nav').onclick=e=>{let b=e.target.closest('[data-view]');if(b)navigate(b.dataset.view)};
- db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT')return showAuth();if(!session?.user)return;if(event==='SIGNED_IN'||event==='INITIAL_SESSION'||!state.user)boot(session.user);else state.user=session.user});
- const {data}=await db.auth.getSession(); data.session?.user?boot(data.session.user):showAuth();
+ // INITIAL_SESSION is the single startup source. Do not query Supabase inside
+ // the auth callback: defer work until the SDK has released its auth lock.
+ db.auth.onAuthStateChange((event,session)=>{
+  if(event==='SIGNED_OUT'){++authEventVersion;showAuth();return}
+  if(!session?.user){if(event==='INITIAL_SESSION'&&!state.user){++authEventVersion;showAuth()}return}
+  const user=session.user,version=++authEventVersion;
+  setTimeout(()=>{
+   if(version!==authEventVersion)return;
+   if(!state.user||state.user.id!==user.id||!state.profile)void boot(user);
+   else state.user=user;
+  },0);
+ });
 }
-function showAuth(){closeDrawer();document.body.classList.add('login-active');$('#auth').classList.remove('hidden');$('#app').classList.add('hidden');state.user=null;state.profile=null;setTimeout(()=>$('#email')?.focus(),50)}
+function showAuth(){++bootGeneration;bootTask=null;bootUserId='';state.subjects=[];closeDrawer();document.body.classList.add('login-active');$('#auth').classList.remove('hidden');$('#app').classList.add('hidden');state.user=null;state.profile=null;setTimeout(()=>$('#email')?.focus(),50)}
 function enterApp(){if(!state.user||!state.profile)return showAuth();document.body.classList.remove('login-active');$('#auth').classList.add('hidden');$('#app').classList.remove('hidden');fillSubjectSelect();navigate(state.view)}
 async function login(e){e.preventDefault();let {error}=await db.auth.signInWithPassword({email:$('#email').value.trim(),password:$('#password').value});if(error)err(error);else toast('Đăng nhập thành công')}
 async function resetPassword(){let email=$('#email').value.trim();if(!email)return toast('Nhập email trước khi yêu cầu đặt lại mật khẩu',true);let {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});error?err(error):toast('Đã gửi email đặt lại mật khẩu')}
-async function boot(user){
- try{state.user=user;let {data,error}=await db.from('profiles').select('*').eq('id',user.id).single();if(error)throw error;state.profile=data;
-   state.subjects=await q('subjects','*, question_banks:question_bank_id(id,name,code,is_active)',x=>x.order('academic_year',{ascending:false}).order('name'));
-   if(!state.subjects.some(s=>s.id===state.subjectId))state.subjectId=state.subjects[0]?.id||'';
+function boot(user){
+ if(!user?.id)return Promise.resolve();
+ if(bootTask&&bootUserId===user.id)return bootTask;
+ const generation=++bootGeneration;
+ bootUserId=user.id;
+ if(state.user?.id!==user.id){state.profile=null;state.subjects=[];window.AICLO_COURSE_QUERY_CACHE?.invalidateCourse?.()}
+ state.user=user;
+ const stillCurrent=()=>generation===bootGeneration&&state.user?.id===user.id;
+ const task=(async()=>{
+  try{
+   const {data,error}=await db.from('profiles').select('*').eq('id',user.id).single();
+   if(error)throw error;
+   if(!stillCurrent())return;
+   const subjects=await q('subjects','*, question_banks:question_bank_id(id,name,code,is_active)',x=>x.order('academic_year',{ascending:false}).order('name'));
+   if(!stillCurrent())return;
+   state.profile=data;state.subjects=subjects;
+   if(!subjects.some(s=>s.id===state.subjectId))state.subjectId=subjects[0]?.id||'';
+   if(!state.subjectId&&state.space==='course'){state.space='system';state.view='subjects';localStorage.setItem('aiclo_space','system')}
    $('#miniUser').innerHTML=`<b>${esc(data.full_name)}</b><br>${esc(data.email)} · ${esc(data.role)}`;
    if(window.logActivity)window.logActivity('login','session',null,'Đăng nhập hệ thống','success',null,{source:'web'});
    $$('[data-admin]').forEach(x=>x.hidden=role()!=='admin');$$('[data-staff]').forEach(x=>x.hidden=!['admin','teacher','lecturer','giangvien'].includes(role()));let usersNavLabel=$('#usersNavLabel');if(usersNavLabel)usersNavLabel.textContent=role()==='admin'?'Người dùng':'Danh sách lớp';fillSubjectSelect();enterApp();
- }catch(e){err(e)}
+  }catch(e){if(stillCurrent())err(e)}
+ })();
+ bootTask=task;
+ task.finally(()=>{if(bootTask===task){bootTask=null;bootUserId=''}});
+ return task;
 }
 function fillSubjectSelect(){let s=$('#subjectSelect');s.innerHTML=state.subjects.length?state.subjects.map(x=>`<option value="${x.id}" ${x.id===state.subjectId?'selected':''}>${esc(x.name)} · ${esc(x.semester)}</option>`).join(''):'<option value="">Chưa có học phần</option>'}
 function navigate(v){closeDrawer();if(v==='users'&&!['admin','teacher','lecturer','giangvien'].includes(role()))v='dashboard';state.view=v;$$('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));$('aside').classList.remove('open');let [t,s]=titles[v];if(v==='users'&&role()!=='admin'){t='Danh sách lớp';s='Sinh viên thuộc học phần hiện tại'}$('#pageTitle').textContent=t;$('#pageSub').textContent=s;render()}

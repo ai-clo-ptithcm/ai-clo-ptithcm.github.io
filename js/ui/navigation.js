@@ -49,7 +49,16 @@ navigate=function(v){
 function v95CourseStatus(s){const today=new Date().toISOString().slice(0,10);if(s.starts_on&&today<s.starts_on)return['Sắp bắt đầu',''];if(s.ends_on&&today>s.ends_on)return['Đã kết thúc',''];return['Đang diễn ra','green']}
 function v95CourseCards(list){return list.map(s=>{const status=v95CourseStatus(s);return `<article class="course-card"><div><span class="course-role">${esc(v95RoleLabel())}</span><span class="badge ${status[1]}">${status[0]}</span><h3>${esc(s.name)}</h3><p>${esc(s.semester)} · ${esc(s.academic_year)}</p><small>Ngân hàng: ${esc(s.question_banks?.name||'Chưa gán')}</small><small>Thời gian: ${esc(s.starts_on||'Chưa đặt')} → ${esc(s.ends_on||'Chưa đặt')}</small></div><div class="course-card-actions"><button class="primary" data-open-course="${s.id}">Vào môn học <b>→</b></button>${role()==='admin'?`<button class="secondary" data-course-settings="${s.id}">Cài đặt</button>`:''}</div></article>`}).join('')||'<div class="empty"><b>Chưa có môn học</b><span>Quản trị viên cần phân công bạn vào một môn học.</span></div>'}
 function v95BindCourseCards(root=document){$$('[data-open-course]',root).forEach(b=>b.onclick=()=>v95EnterCourse(b.dataset.openCourse));$$('[data-course-settings]',root).forEach(b=>b.onclick=()=>subjectForm(state.subjects.find(s=>s.id===b.dataset.courseSettings)))}
-async function v95SystemSubjects(c){c.innerHTML=`<div class="toolbar course-toolbar"><input id="search" placeholder="Tìm môn học…"><button class="primary" id="addSubject" ${role()!=='admin'?'hidden':''}>+ Tạo môn học</button></div><div id="courseGrid" class="course-grid"></div>`;const draw=list=>{$('#courseGrid').innerHTML=v95CourseCards(list);v95BindCourseCards($('#courseGrid'))};draw(state.subjects);$('#search').oninput=e=>draw(state.subjects.filter(s=>`${s.name} ${s.semester} ${s.academic_year}`.toLowerCase().includes(e.target.value.toLowerCase())));$('#addSubject')?.addEventListener('click',()=>subjectForm())}
+async function v95SystemSubjects(c){
+ if(role()==='student'){
+  const uid=state.user?.id;
+  const list=await q('subjects','*, question_banks:question_bank_id(id,name,code,is_active)',x=>x.order('academic_year',{ascending:false}).order('name'));
+  if(state.user?.id!==uid||state.space!=='system'||state.view!=='subjects')return;
+  state.subjects=list;
+  if(!list.some(s=>s.id===state.subjectId))state.subjectId=list[0]?.id||'';
+  fillSubjectSelect();
+ }
+ c.innerHTML=`<div class="toolbar course-toolbar"><input id="search" placeholder="Tìm môn học…"><button class="primary" id="addSubject" ${role()!=='admin'?'hidden':''}>+ Tạo môn học</button>${role()==='student'?'<button class="secondary" type="button" id="refreshStudentCourses">Làm mới danh sách</button>':''}</div><div id="courseGrid" class="course-grid"></div>`;const draw=list=>{$('#courseGrid').innerHTML=v95CourseCards(list);v95BindCourseCards($('#courseGrid'))};draw(state.subjects);$('#search').oninput=e=>draw(state.subjects.filter(s=>`${s.name} ${s.semester} ${s.academic_year}`.toLowerCase().includes(e.target.value.toLowerCase())));$('#addSubject')?.addEventListener('click',()=>subjectForm());$('#refreshStudentCourses')?.addEventListener('click',()=>render())}
 subjects=v95SystemSubjects;
 users=async c=>state.space==='course'?teacherClassList(c):v95BaseUsers(c);
 

@@ -19,6 +19,12 @@ const TTL=Object.freeze({
  activity_logs:60*1000
 });
 const WRITE_INVALIDATION=new Set([...Object.keys(TTL),'question_options']);
+// Enrollment and assessment visibility can change on a different device.
+// Never serve these authorization-sensitive reads from the student's TTL cache.
+const LIVE_STUDENT_TABLES=new Set(['subjects','subject_members','profiles','exams','exam_attempts']);
+function requiresLiveRead(table){
+ return LIVE_STUDENT_TABLES.has(table)&&(!state.profile||state.profile.role==='student');
+}
 const originalFrom=db.from.bind(db);
 
 const tablePrefix=table=>`course-query:${table}:`;
@@ -90,6 +96,7 @@ function wrapReadBuilder(table,builder){
  if(!builder||typeof builder.then!=='function')return builder;
  const originalThen=builder.then.bind(builder);
  builder.then=function(onFulfilled,onRejected){
+  if(requiresLiveRead(table))return originalThen(onFulfilled,onRejected);
   const userId=state.user?.id||'guest';
   const url=builder.url?.toString?.();
   if(!url)return originalThen(onFulfilled,onRejected);
@@ -140,6 +147,6 @@ window.AICLO_COURSE_QUERY_CACHE=Object.freeze({
  invalidateTable,
  invalidateCourse,
  ttl:TTL,
- version:'1.3'
+ version:'1.4'
 });
 })();
