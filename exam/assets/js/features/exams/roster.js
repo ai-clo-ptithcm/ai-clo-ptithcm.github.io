@@ -1,7 +1,7 @@
 import { listRoster } from '../../services/exams.js';
 import { storageService } from '../../services/storage.js';
 import { operations } from '../../services/operations.js';
-import { readFirstSheet,pick,exportAccessCodes,printAccessCodes } from '../../services/spreadsheet.js';
+import { readRosterSheet,pick,exportAccessCodes,printAccessCodes } from '../../services/spreadsheet.js';
 import { hasPermission } from '../../core/permissions.js';
 import { escapeHtml,openModal,closeModal,toast,setBusy,errorMessage,confirmDialog } from '../../core/ui.js';
 
@@ -47,12 +47,12 @@ function importModal(ctx,rooms){
     fileInput.onchange=async()=>{
       btn.disabled=true;prepared=[];
       try{
-        const rows=await readFirstSheet(fileInput.files[0]),sessionByName=new Map(sessions.map(s=>[String(s.name).trim().toLowerCase(),s])),roomByKey=new Map(rooms.map(r=>[`${r.sessionId}|${String(r.name).trim().toLowerCase()}`,r])),issues=[];
+        const rows=await readRosterSheet(fileInput.files[0]),sessionByName=new Map(sessions.map(s=>[String(s.name).trim().toLowerCase(),s])),roomByKey=new Map(rooms.map(r=>[`${r.sessionId}|${String(r.name).trim().toLowerCase()}`,r])),issues=[];
         for(let i=0;i<rows.length;i++){
-          const row=rows[i],studentCode=String(pick(row,['MSSV','Mã sinh viên','Ma sinh vien','SBD','Số báo danh'])||'').trim(),fullRaw=pick(row,['Họ tên','Họ và tên','Ho ten','Full name']),family=pick(row,['Họ','Ho']),given=pick(row,['Tên','Ten']),fullName=String(fullRaw||`${family||''} ${given||''}`).trim(),className=String(pick(row,['Lớp','Lop','Class'])||'').trim(),sessionName=String(pick(row,['Ca','Ca thi'])||'').trim(),roomName=String(pick(row,['Phòng','Phong','Phòng thi','Phong thi'])||'').trim();
+          const row=rows[i],studentCode=String(pick(row,['MSSV','Mã sinh viên','Ma sinh vien','SBD','Số báo danh'])||'').trim(),fullRaw=pick(row,['Họ tên','Họ và tên','Ho ten','Full name']),family=pick(row,['Họ lót','Họ đệm','Họ và tên đệm','Họ','Ho']),given=pick(row,['Tên','Ten']),fullName=String(fullRaw||`${family||''} ${given||''}`).trim(),className=String(pick(row,['Lớp','Lop','Class'])||'').trim(),sessionName=String(pick(row,['Ca','Ca thi'])||'').trim(),roomName=String(pick(row,['Phòng','Phong','Phòng thi','Phong thi'])||'').trim();
           if(!studentCode&&!fullName)continue;
           const session=simple?sessions[0]:sessionName?sessionByName.get(sessionName.toLowerCase()):sessions.length===1?sessions[0]:null,candidateRooms=session?rooms.filter(r=>r.sessionId===session.id):[],room=simple?candidateRooms[0]:roomName&&session?roomByKey.get(`${session.id}|${roomName.toLowerCase()}`):candidateRooms.length===1?candidateRooms[0]:null;
-          if(!studentCode||!fullName||!session||!room){issues.push(`Dòng ${i+2}: ${studentCode||'(thiếu MSSV)'} — thiếu thông tin bắt buộc.`);continue;}
+          if(!studentCode||!fullName||!session||!room){issues.push(`Dòng ${row.__row||i+2}: ${studentCode||'(thiếu MSSV)'} — thiếu thông tin bắt buộc.`);continue;}
           prepared.push({studentCode,fullName,className,sessionId:session.id,roomId:room.id});
         }
         if(issues.length)preview.innerHTML=`<div class="alert alert-danger"><strong>${issues.length} dòng cần sửa.</strong><br>${issues.slice(0,8).map(escapeHtml).join('<br>')}${issues.length>8?'<br>…':''}</div><p>Đã nhận hợp lệ: ${prepared.length} dòng.</p>`;

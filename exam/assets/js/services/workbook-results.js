@@ -57,11 +57,12 @@ export function appendResults(table,rows){
   const {plan,missing}=planRows(table,rows),s=table.sheet;
   const first=s.columnCount+1;
   const clo=[...new Set(rows.flatMap(x=>Object.keys(x.cloScores||{})))].sort((a,b)=>a.localeCompare(b,'vi',{numeric:true}));
-  const titles=[...clo,'Điểm GK','Trạng thái kiểm tra'];
+  const titles=[...clo,'Điểm GK','Trạng thái kiểm tra','Số câu đúng',...clo.map(c=>'Số câu đúng '+c)];
   titles.forEach((v,i)=>{const c=s.getCell(table.header,first+i);c.value=v;c.font={bold:true};s.getColumn(first+i).width=18;});
   for(const {r,result} of plan){
     if(!result){s.getCell(r,first+clo.length+1).value='MSSV không khớp';continue;}
     if(result.grade!==null){clo.forEach((key,i)=>{const v=result.cloScores?.[key];if(typeof v==='number'&&Number.isFinite(v)){const c=s.getCell(r,first+i);c.value=round(v);c.numFmt='0.0';}});const c=s.getCell(r,first+clo.length);c.value=result.grade;c.numFmt='0.0';}
+    if(result.grade!==null){s.getCell(r,first+clo.length+2).value=result.correctCount??null;clo.forEach((key,i)=>{s.getCell(r,first+clo.length+3+i).value=result.cloCorrect?.[key]??null;});}
     s.getCell(r,first+clo.length+1).value=result.status==='submitted'?'Đã nộp':result.status==='absent'||result.status==='expired'?'Vắng / chưa làm':'Chưa nộp';
   }
   return {missing,unmatched:plan.filter(x=>!x.result).map(x=>x.k)};

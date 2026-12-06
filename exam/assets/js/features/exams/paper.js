@@ -6,7 +6,6 @@ import { sanitizeHtml } from '../../core/sanitize.js';
 import { hasPermission } from '../../core/permissions.js';
 import { loadUiState,saveUiState } from '../../state.js';
 import { escapeHtml,badge,openModal,closeModal,toast,setBusy,errorMessage,confirmDialog } from '../../core/ui.js';
-import { openQuestionImporter } from './importer.js';
 
 const CHOICE_KEYS=['A','B','C','D'];
 
@@ -42,7 +41,7 @@ function renderWorkspaceHtml(ctx,host,sessionId,ws,can){
   ${!items.length?'<div class="empty-state" style="margin-top:14px">Đề chưa có câu hỏi.</div>':''}`;
   host.querySelector('[data-shuffle-q]')?.addEventListener('change',()=>saveShuffle(host,paper));host.querySelector('[data-shuffle-c]')?.addEventListener('change',()=>saveShuffle(host,paper));
   host.querySelector('[data-source]')?.addEventListener('click',()=>sourceModal(ctx.exam.id));
-  host.querySelector('[data-import]')?.addEventListener('click',()=>openQuestionImporter(ctx,sessionId,ws,()=>mountWorkspace(ctx,sessionId,can)));
+  host.querySelector('[data-import]')?.addEventListener('click',()=>ctx.root.querySelector('[data-tab="import"]')?.click());
   host.querySelector('[data-add-group]')?.addEventListener('click',()=>groupModal(ctx,paper,sessionId));
   host.querySelector('[data-add-question]')?.addEventListener('click',()=>questionModal(ctx,sessionId,ws,null));
   host.querySelector('[data-lock]')?.addEventListener('click',async()=>{if(!await preflight(ws))return;if(!await confirmDialog({title:'Khóa đề',message:'Khóa phiên bản hiện tại để dùng cho ca thi? Vẫn có thể hotfix nếu phát hiện sai.',confirmText:'Khóa đề'}))return;try{await lockPaperVersion(version.id);toast('Đã khóa đề.','success');await mountWorkspace(ctx,sessionId,can);}catch(e){toast(errorMessage(e),'error');}});

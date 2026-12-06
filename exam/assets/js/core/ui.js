@@ -43,12 +43,17 @@ export function openModal({title,body,footer='',wide=false,onMount}={}){
 }
 
 export function confirmDialog({title='Xác nhận',message,confirmText='Xác nhận',danger=false}={}){
-  return new Promise(resolve=>{
-    openModal({title,body:`<p>${escapeHtml(message||'')}</p>`,footer:`<button class="btn btn-secondary" data-cancel>Hủy</button><button class="btn ${danger?'btn-danger':'btn-primary'}" data-confirm>${escapeHtml(confirmText)}</button>`,onMount:modal=>{
-      modal.querySelector('[data-cancel]').onclick=()=>{closeModal();resolve(false)};
-      modal.querySelector('[data-confirm]').onclick=()=>{closeModal();resolve(true)};
-    }});
-  });
+ return new Promise(resolve=>{
+  const root=modalRoot();if(!root){resolve(false);return;}
+  const previous=[...root.childNodes];let done=false;
+  const finish=value=>{if(done)return;done=true;closeModal();root.replaceChildren(...previous);resolve(value);};
+  openModal({title,body:`<p>${escapeHtml(message||'')}</p>`,footer:`<button class="btn btn-secondary" data-cancel>Hủy</button><button class="btn ${danger?'btn-danger':'btn-primary'}" data-confirm>${escapeHtml(confirmText)}</button>`,onMount:modal=>{
+    modal.querySelector('[data-cancel]').onclick=()=>finish(false);
+    modal.querySelector('[data-confirm]').onclick=()=>finish(true);
+    modal.querySelector('[data-close]')?.addEventListener('click',e=>{e.stopImmediatePropagation();finish(false);},true);
+    modal.parentElement.addEventListener('click',e=>{if(e.target===e.currentTarget){e.stopImmediatePropagation();finish(false);}},true);
+  }});
+ });
 }
 
 export function errorMessage(error,fallback='Có lỗi xảy ra.'){
