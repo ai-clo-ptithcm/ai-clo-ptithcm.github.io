@@ -72,7 +72,14 @@ function queueRestore(reason){
  if(liveChildWorkspace()||document.querySelector('#modal[open],#confirmDialog[open]'))return;
  queued=true;setTimeout(async()=>{queued=false;if(document.hidden||liveChildWorkspace()||document.querySelector('#modal[open],#confirmDialog[open]'))return;await restore(reason)},55)
 }
-function applyStartupLocation(){const x=read();if(!x)return false;if(x.subjectId){state.subjectId=x.subjectId;try{localStorage.setItem('aiclo_subject',x.subjectId)}catch{}}if(x.space){state.space=x.space;try{localStorage.setItem('aiclo_space',x.space)}catch{}}if(x.view)state.view=x.view;return true}
+function applyStartupLocation(){
+ const x=read();if(!x)return false;
+ // Stored navigation is only a preference, never proof of current enrollment.
+ if((x.subjectId&&!state.subjects.some(s=>s.id===x.subjectId))||(x.space==='course'&&!x.subjectId)){clear();return false}
+ if(x.subjectId){state.subjectId=x.subjectId;try{localStorage.setItem('aiclo_subject',x.subjectId)}catch{}}
+ if(x.space){state.space=x.space;try{localStorage.setItem('aiclo_space',x.space)}catch{}}
+ if(x.view)state.view=x.view;return true
+}
 async function fetchExam(id){if(!id)return null;try{const {data,error}=await db.from('exams').select('*').eq('id',id).maybeSingle();if(error)throw error;return data||null}catch(e){console.warn('AI-CLO subpage: cannot load exam',e);return null}}
 register('exam-detail',{
  detect(){if(!document.querySelector('.assessment-detail-page'))return null;const id=activeExamId();return id?{entityType:'exam',entityId:id}:null},

@@ -13,6 +13,8 @@
 
     let liveTimer = null;
     let listRoot = null;
+    let listSequence = 0;
+    const listContext = () => JSON.stringify([state.user?.id, subjectId(), state.space, state.view]);
 
     function examResultConfig(exam) {
       const blueprint = exam?.question_blueprint && typeof exam.question_blueprint === "object"
@@ -169,10 +171,12 @@
     }
 
     async function loadStudentExamData() {
+      const context = listContext();
       const [items, initialAttempts] = await Promise.all([
         fetchExams(),
         fetchStudentAttempts(),
       ]);
+      if (context !== listContext()) return { items: [], attempts: [] };
       const rows = await reconcileOpenAttempts(initialAttempts);
       const visible = items.filter(
         (exam) => exam.status === "active" || rows.some((a) => a.exam_id === exam.id),
@@ -190,13 +194,29 @@
     }
 
     async function studentExamList(c) {
-      listRoot = c || listRoot;
+      c = c || listRoot;
+      if (!c) return;
+      listRoot = c;
+      const ticket = ++listSequence;
+      const context = listContext();
+      const current = () => ticket === listSequence && context === listContext() && c.isConnected;
+      const bindRefresh = () => {
+        const button = qs("[data-student-exam-refresh]", c);
+        if (button) button.onclick = () => {
+          if (!current()) return;
+          clearRemembered();
+          void studentExamList(c);
+        };
+      };
       try {
         clearLiveTimer();
+        c.innerHTML = '<div class="panel" role="status">Đang tải danh sách bài kiểm tra…</div>';
         const { items, attempts } = await loadStudentExamData();
+        if (!current()) return;
         c.innerHTML = `<section class="student-exam-list-page">
           <div class="student-exam-list-heading">
             <div><small>BÀI KIỂM TRA TRỰC TUYẾN</small><h3>Danh sách bài kiểm tra</h3><p>Chọn một bài để xem thông tin, lịch sử lượt làm và bắt đầu hoặc tiếp tục bài.</p></div>
+            <button type="button" class="secondary" data-student-exam-refresh>Làm mới danh sách</button>
           </div>
           <div class="student-exam-list">
             ${items.map((exam) => {
@@ -210,11 +230,12 @@
                 <div class="student-exam-row-meta"><span><b>${Number(exam.total_questions || 0)}</b><small>câu</small></span><span><b>${exam.duration_minutes || "—"}</b><small>phút</small></span><span><b>${meta.done.length}/${meta.max}</b><small>lượt đã nộp</small></span><span><b>${latest?.score == null ? "—" : `${scaleExamScore(latest.score, exam).toFixed(1)}/${maxScoreText(exam)}`}</b><small>điểm gần nhất</small></span></div>
                 <div class="student-exam-row-end"><small>${escapeHtml(availabilityText(exam, meta))}</small><button type="button" class="secondary compact" data-v125-open-detail="${exam.id}">Chi tiết →</button></div>
               </article>`;
-            }).join("") || '<div class="panel empty">Hiện chưa có bài kiểm tra nào.</div>'}
+            }).join("") || '<div class="panel empty">Hiện chưa có bài kiểm tra nào. Nếu giảng viên vừa mở bài, hãy bấm Làm mới danh sách.</div>'}
           </div>
         </section>`;
 
-        const openDetail = (examId) => openStudentExamDetail(examId);
+        bindRefresh();
+        const openDetail = (examId) => { if (current()) return openStudentExamDetail(examId); };
         qsa("[data-v125-student-detail]", c).forEach((row) => {
           row.onclick = (event) => {
             if (event.target?.closest?.("button")) return;
@@ -231,19 +252,23 @@
           (button) => (button.onclick = () => openDetail(button.dataset.v125OpenDetail)),
         );
       } catch (e) {
+        if (!current()) return;
+        c.innerHTML = '<div class="panel" role="alert"><b>Không thể tải danh sách bài kiểm tra.</b><p>Hãy kiểm tra kết nối rồi thử lại. Lỗi tải dữ liệu không có nghĩa là chưa có bài kiểm tra.</p><button type="button" class="secondary" data-student-exam-refresh>Thử lại</button></div>';
+        bindRefresh();
         showError(e);
       }
     }
 
     async function openStudentExamDetail(examOrId) {
+      const ticket = ++listSequence;
+      const context = listContext();
       try {
         clearLiveTimer();
         const examId = typeof examOrId === "string" ? examOrId : examOrId?.id;
         if (!examId) throw new Error("Không xác định được bài kiểm tra.");
         const { items, attempts } = await loadStudentExamData();
-        const exam = typeof examOrId === "object" && examOrId?.id
-          ? examOrId
-          : items.find((x) => String(x.id) === String(examId));
+        if (ticket !== listSequence || context !== listContext()) return;
+        const exam = items.find((x) => String(x.id) === String(examId));
         if (!exam) throw new Error("Bài kiểm tra không còn khả dụng.");
         const mine = attempts.filter((a) => a.exam_id === exam.id);
         const meta = attemptStatus(exam, mine);

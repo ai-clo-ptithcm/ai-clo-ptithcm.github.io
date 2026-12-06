@@ -76,7 +76,8 @@ function setRefreshing(container,on){
 window.render=async function(...args){
  const container=document.querySelector('#content');
  const key=currentKey();
- const cached=recall(key);
+ const liveStudentView=state.profile?.role==='student'&&((state.space==='course'&&state.view==='exams')||(state.space==='system'&&state.view==='subjects'));
+ const cached=liveStudentView?'':recall(key);
  const ticket=++sequence;
  let task;
  try{
@@ -93,7 +94,7 @@ window.render=async function(...args){
 
  try{
   const result=await task;
-  if(ticket===sequence&&hasStableContent(container))remember(key,container.innerHTML);
+  if(!liveStudentView&&ticket===sequence&&key===currentKey()&&hasStableContent(container))remember(key,container.innerHTML);
   return result;
  }finally{
   if(ticket===sequence)setRefreshing(container,false);
