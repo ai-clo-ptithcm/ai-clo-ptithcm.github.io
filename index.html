@@ -1,4 +1,13 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="AI-CLO PTITHCM — Hệ thống ứng dụng trí tuệ nhân tạo hỗ trợ đánh giá sinh viên theo chuẩn đầu ra học phần"><link rel="icon" href="assets/images/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="assets/images/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="assets/images/favicon-180.png"><title>AI-CLO PTITHCM</title><link rel="stylesheet" href="css/landing-v11.css"><link rel="stylesheet" href="css/public-shell.css?v=1.0.0"><style>.landing-defer{content-visibility:auto;contain-intrinsic-size:auto 760px}.landing-proof strong::before{content:none!important}.landing-stats-note{margin:0;padding:12px 22px 16px;text-align:center;background:#fff;color:#667085;font:500 12px/1.6 Inter,"Segoe UI",Arial,sans-serif;border-bottom:1px solid #edf0f4}</style><script defer src="js/public-shell.js?v=1.0.0"></script><script defer src="js/landing-v11.js"></script></head>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="AI-CLO PTITHCM — Hệ thống ứng dụng trí tuệ nhân tạo hỗ trợ đánh giá sinh viên theo chuẩn đầu ra học phần"><link rel="icon" href="assets/images/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="assets/images/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="assets/images/favicon-180.png"><title>AI-CLO PTITHCM</title><link rel="stylesheet" href="css/landing-v11.css"><link rel="stylesheet" href="css/public-shell.css?v=1.0.0"><style>.landing-defer{content-visibility:auto;contain-intrinsic-size:auto 760px}.landing-proof strong::before{content:none!important}.landing-stats-note{margin:0;padding:12px 22px 16px;text-align:center;background:#fff;color:#667085;font:500 12px/1.6 Inter,"Segoe UI",Arial,sans-serif;border-bottom:1px solid #edf0f4}
+/* Seasonal snow: landing hero only. */
+.landing-hero.snow-season{position:relative;isolation:isolate}
+.snow-season>.hero-copy,.snow-season>.hero-visual{position:relative;z-index:1}
+.snow-season>.landing-snow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.snow-season>.snow-toggle{position:absolute;right:14px;bottom:14px;z-index:2;width:44px;height:44px;display:grid;place-items:center;border:1px solid #c5d8e7;border-radius:50%;background:#fff;color:#345d7d;cursor:pointer;font:700 23px/1 Arial,sans-serif;box-shadow:0 2px 9px #173e6012}
+.snow-season>.snow-toggle[aria-pressed="false"]{color:#718096;background:#f5f7fa}
+.snow-season>.snow-toggle:focus-visible{outline:3px solid #345d7d;outline-offset:2px}
+.snow-season>.landing-snow[hidden],.snow-season>.snow-toggle[hidden]{display:none}
+</style><script defer src="js/public-shell.js?v=1.0.0"></script><script defer src="js/landing-v11.js"></script></head>
 <body><header data-public-header></header>
 <main id="top"><section class="landing-hero"><div class="hero-copy"><p class="eyebrow">HỆ THỐNG ỨNG DỤNG TRÍ TUỆ NHÂN TẠO HỖ TRỢ ĐÁNH GIÁ SINH VIÊN THEO CHUẨN ĐẦU RA HỌC PHẦN</p><h1>AI-CLO<br><span>PTITHCM</span></h1><p class="lead">Quản lý ngân hàng câu hỏi, xây dựng đề thi và phân tích kết quả học tập theo chuẩn đầu ra học phần.</p><a class="hero-cta" href="app.html" target="_blank" rel="noopener">Vào hệ thống <b>→</b></a></div><div class="hero-visual" aria-hidden="true"><span class="orbit orbit-a"></span><span class="orbit orbit-b"></span><div class="hero-logo"><img src="assets/images/logo-PTIT.jpg" alt="" decoding="async" fetchpriority="high"></div></div></section>
 <section class="landing-proof" aria-label="Số liệu nổi bật của hệ thống"><div><strong data-count="13">0</strong><span>Lớp học phần đã tạo</span></div><div><strong data-count="7">0</strong><span>Ngân hàng câu hỏi đã tạo</span></div><div><strong data-count="2011">0</strong><span>Câu luyện tập đã duyệt</span></div><div><strong data-count="300">0</strong><span>Câu đề thi bảo mật đã duyệt</span></div></section>
@@ -10,4 +19,108 @@
 <section class="landing-section-v108 landing-defer"><div class="landing-heading-v108"><small>KIẾN TRÚC</small><h2>Gọn ở frontend, kiểm soát dữ liệu ở backend</h2></div><div class="architecture-v108"><article><h3>GitHub Pages</h3><p>Triển khai giao diện web và các trang công khai của AI-CLO.</p></article><article><h3>Supabase</h3><p>Xác thực, PostgreSQL, Storage, phân quyền và các Edge Function.</p></article><article><h3>Gemini</h3><p>Hỗ trợ sinh câu hỏi, phân tích CLO và trợ lý Hỏi AI-CLO qua Edge Function.</p></article><article><h3>RLS & quyền truy cập</h3><p>Giới hạn dữ liệu theo vai trò và học phần thay vì chỉ ẩn chức năng trên giao diện.</p></article></div></section>
 <section class="campus-section landing-defer" aria-labelledby="campusTitle"><div class="section-heading"><p>HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG</p><h2 id="campusTitle">Không gian học tập tại PTIT Thành phố Hồ Chí Minh</h2></div><div class="campus-carousel" aria-label="Hình ảnh Học viện"><div class="campus-track"><figure class="campus-slide"><img src="https://ptithcm.edu.vn/wp-content/uploads/sites/37/2026/08/DSC9793-scaled.jpg" alt="Hoạt động tại PTIT Thành phố Hồ Chí Minh" loading="lazy" decoding="async" fetchpriority="low"></figure><figure class="campus-slide"><img src="https://ptithcm.edu.vn/wp-content/uploads/sites/37/2026/08/DSC5473-2-scaled.jpg" alt="Giảng viên và sinh viên PTIT Thành phố Hồ Chí Minh" loading="lazy" decoding="async" fetchpriority="low"></figure><figure class="campus-slide"><img src="https://ptithcm.edu.vn/wp-content/uploads/sites/37/2026/08/DSC5460-3-scaled.jpg" alt="Không gian Học viện PTIT Thành phố Hồ Chí Minh" loading="lazy" decoding="async" fetchpriority="low"></figure></div><button class="carousel-arrow prev" type="button" aria-label="Ảnh trước">‹</button><button class="carousel-arrow next" type="button" aria-label="Ảnh sau">›</button><div class="carousel-dots" aria-label="Chọn ảnh"></div></div></section>
 <section class="landing-section-v108 soft landing-defer"><div class="landing-heading-v108"><small>ĐỘI PHÁT TRIỂN</small><h2>Kỹ thuật kết hợp kiểm nghiệm thực tế bởi giảng viên Toán và Vật lý</h2><p>Việc phát triển hệ thống được kết hợp với sử dụng thử, đánh giá và phản hồi trong bối cảnh học phần thực tế.</p></div><div class="team-grid-v108"><article class="team-card-v108"><b>Đỗ Ngọc Yến</b><strong>Chủ nhiệm đề tài · Toán</strong><p>Điều phối nội dung đề tài và tham gia kiểm nghiệm, đánh giá, phản hồi hệ thống.</p></article><article class="team-card-v108"><b>Phan Hoàng Nam</b><strong>Giảng viên · Toán</strong><p>Tham gia phát triển, vận hành và kiểm nghiệm hệ thống trong quá trình sử dụng thực tế.</p></article><article class="team-card-v108"><b>Nguyễn Đăng Quang</b><strong>Giảng viên · Toán</strong><p>Tham gia kiểm nghiệm, đánh giá và phản hồi theo học phần phụ trách.</p></article><article class="team-card-v108"><b>Nguyễn Văn Tiến</b><strong>Giảng viên · Toán</strong><p>Tham gia kiểm nghiệm, đánh giá và phản hồi theo học phần phụ trách.</p></article><article class="team-card-v108"><b>Cao Phục Long Hòa</b><strong>Giảng viên · Vật lý</strong><p>Tham gia kiểm nghiệm, đánh giá và phản hồi theo học phần Vật lý phụ trách.</p></article></div><div class="judge-note-v108">AI-CLO được xây dựng để hỗ trợ trực tiếp các công việc thực tế của giảng viên: tổ chức học phần, quản lý ngân hàng câu hỏi, đánh giá sinh viên theo CLO và khai thác dữ liệu kết quả để cải tiến dạy học.</div></section></main>
-<footer data-public-footer></footer></body></html>
+<footer data-public-footer></footer><script>
+/* Independent seasonal decoration; no network requests or application state. */
+(() => {
+  'use strict';
+  const hero = document.querySelector('.landing-hero');
+  if (!hero || hero.classList.contains('snow-season')) return;
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: 'numeric', day: 'numeric'
+  }).formatToParts(new Date());
+  const part = type => Number(parts.find(p => p.type === type).value);
+  const month = part('month'), day = part('day');
+  if (!((month === 12 && day >= 10) || (month === 1 && day === 1))) return;
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const button = document.createElement('button');
+  const storageKey = 'ai-clo:landing-snow:' + (part('year') - (month === 1 ? 1 : 0));
+  let enabled = true;
+  try { enabled = localStorage.getItem(storageKey) !== 'off'; } catch (_) {}
+  canvas.className = 'landing-snow';
+  canvas.setAttribute('aria-hidden', 'true');
+  button.className = 'snow-toggle';
+  button.type = 'button';
+  button.textContent = '❄';
+  button.setAttribute('aria-label', 'Hiệu ứng tuyết rơi');
+  hero.classList.add('snow-season');
+  hero.prepend(canvas);
+  hero.append(button);
+  let w = 0, h = 0, flakes = [], raf = 0, last = 0, inView = true;
+  function flake(initial) {
+    return {
+      x: Math.random() * w, y: initial ? Math.random() * h : -10,
+      r: 1.3 + Math.random() * 3.2, v: 17 + Math.random() * 36,
+      phase: Math.random() * Math.PI * 2, a: 0.42 + Math.random() * 0.4
+    };
+  }
+  function resize() {
+    w = hero.clientWidth; h = hero.clientHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.max(1, Math.round(w * dpr));
+    canvas.height = Math.max(1, Math.round(h * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const count = Math.min(w <= 900 ? 32 : 72, Math.max(12, Math.round(w * h / 14500)));
+    flakes = Array.from({ length: count }, () => flake(true));
+  }
+  function active() {
+    return enabled && !motion.matches && !document.hidden && inView;
+  }
+  function frame(t) {
+    raf = 0;
+    if (!active()) { last = 0; return; }
+    const dt = last ? Math.min((t - last) / 1000, 0.05) : 0;
+    last = t;
+    ctx.clearRect(0, 0, w, h);
+    for (let i = 0; i < flakes.length; i++) {
+      const p = flakes[i];
+      p.phase += dt * 0.75;
+      p.x += Math.sin(p.phase) * dt * 12;
+      p.y += p.v * dt;
+      if (p.y > h + 10) { flakes[i] = flake(false); continue; }
+      if (p.x < -10) p.x = w + 10;
+      if (p.x > w + 10) p.x = -10;
+      ctx.globalAlpha = p.a;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.strokeStyle = '#a9c5dc'; ctx.lineWidth = 0.85; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    raf = requestAnimationFrame(frame);
+  }
+  function sync() {
+    const on = enabled && !motion.matches;
+    canvas.hidden = !on;
+    button.hidden = motion.matches;
+    button.setAttribute('aria-pressed', String(on));
+    button.title = on ? 'Tắt tuyết rơi' : 'Bật tuyết rơi';
+    if (!active()) {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0; last = 0;
+    } else if (!raf) {
+      raf = requestAnimationFrame(frame);
+    }
+  }
+  button.addEventListener('click', () => {
+    enabled = !enabled;
+    try { localStorage.setItem(storageKey, enabled ? 'on' : 'off'); } catch (_) {}
+    sync();
+  });
+  document.addEventListener('visibilitychange', sync);
+  if (motion.addEventListener) motion.addEventListener('change', sync);
+  else if (motion.addListener) motion.addListener(sync);
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => { resize(); }).observe(hero);
+  } else window.addEventListener('resize', resize, { passive: true });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(entries => {
+      inView = entries[0].isIntersecting; sync();
+    }).observe(hero);
+  }
+  resize();
+  sync();
+})();
+</script></body></html>
