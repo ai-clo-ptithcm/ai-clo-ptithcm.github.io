@@ -44,7 +44,7 @@ export async function readDocx(file) {
     }
 
     if (file.type && typeof file.type === "string") {
-        if (file.type !== DOCX_MIME_TYPE) {
+        if (![DOCX_MIME_TYPE, "application/octet-stream", "application/zip"].includes(file.type)) {
             throw new Error("MIME type không hợp lệ. File truyền vào không phải là tài liệu Word (.docx).");
         }
     }
@@ -55,7 +55,9 @@ export async function readDocx(file) {
 
     try {
         const arrayBuffer = await file.arrayBuffer();
-        return await JSZip.loadAsync(arrayBuffer);
+        const zip = await JSZip.loadAsync(arrayBuffer);
+        validateDocx(zip);
+        return zip;
     } 
     catch (err) {
         throw new Error("Không thể đọc cấu trúc file (Có thể file bị hỏng hoặc lỗi định dạng ZIP): " + getErrorMessage(err));

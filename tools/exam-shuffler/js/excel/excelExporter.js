@@ -2,7 +2,7 @@
    excelExporter.js v1.1
 ===================================================== */
 
-import { buildAnswerWorkbook } from "./excelWriter.js";
+import { buildAnswerWorkbook } from "./excelWriter.js?v=12.10.3";
 import { downloadWorkbook } from "./downloadExcel.js";
 
 export async function exportAnswerExcel(

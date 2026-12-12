@@ -5,6 +5,8 @@
    - Sheet phân tích đề gốc: đáp án, CLO, nội dung, A/B/C/D.
 ===================================================== */
 
+import {pointText,pointNumber} from "../docx/cloMetadata.js?v=12.10.2";
+
 function cleanText(value) {
     return String(value ?? "").replace(/\s+/g, " ").trim();
 }
@@ -12,13 +14,15 @@ function cleanText(value) {
 export function exportQuestionMapping(worksheet, exams) {
     if (!worksheet || !Array.isArray(exams)) return;
 
+    const weighted=exams.some(exam=>(exam.questions||[]).some(q=>q.points));
     worksheet.addRow([
         "Mã đề",
         "Câu mới",
         "Câu gốc",
         "Đáp án mới",
         "Đáp án gốc",
-        "CLO"
+        "CLO",
+        ...(weighted?["Điểm gốc (chính xác)","Điểm (số)"]:[])
     ]);
 
     exams.forEach(exam => {
@@ -29,7 +33,8 @@ export function exportQuestionMapping(worksheet, exams) {
                 q.sourceIndex ?? "",
                 String(q.correct ?? "").toUpperCase(),
                 String(q.originalCorrect ?? "").toUpperCase(),
-                q.clo ? `CLO${q.clo}` : ""
+                q.clo ? `CLO${q.clo}` : "",
+                ...(weighted?[pointText(q.points),pointNumber(q.points)]:[])
             ]);
         });
     });
