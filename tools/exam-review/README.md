@@ -1,0 +1,5 @@
+# AI – Phản biện đề thi (pilot)
+- R1–R6: giao diện, đọc Word bằng bộ đọc Trộn đề, TeX ex/choice, kiểm tra cấu trúc, chọn tối đa 5 câu/lượt (1 request/câu tuần tự), AI gợi ý và GV chấp nhận từng phát biểu, báo cáo Excel. AI yêu cầu đăng nhập, quyền GV và Edge Function exam-review chưa deploy; không gửi ảnh/OMML gốc, kết quả có thể thiếu căn cứ.
+- R7: định dạng Word trên bản sao XML theo profile chuẩn, giới hạn câu có nhãn rõ và phương án D cuối; giữ các phần ZIP, không tự thay nội dung đã duyệt (chỉ báo cáo Excel). Không cam kết giữ layout/MathType nếu chưa thử file thật.
+- R8–R9: xuất TeX hiệu đính và ZIP trộn ex/choice có 4 nhóm ngoặc; giữ preamble, lời giải, công thức, phần ngoài câu, từ chối trộn thứ tự khi giữa câu có nội dung. Bản GV còn True và lời giải; chưa xuất bản sinh viên tự động, chưa biên dịch, không đóng gói ảnh/sty, chưa hỗ trợ question/choices/enumerate/macro tùy biến, chưa BM06/BM08.
+- R10: node --test tools/exam-review/core.test.mjs; kiểm tra roundtrip đáp án, số câu, công thức. Cần kiểm thử trình duyệt, Gemini, Word Equation/MathType, biên dịch TeX, lời giải tham chiếu A-D, mã đề hiển thị. Không merge upstream trước khi thử.

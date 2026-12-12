@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";import {parseTex,buildTex,diagnostics} from "./core.mjs";
+const source="\\documentclass{article}\n\\begin{document}\n\\begin{ex}% CLO1\nTính $\\frac{1}{2}$.\n\\choice{\\True $\\frac{1}{2}$}{$2$}{$3$}{$4$}\n\\loigiai{Giữ nguyên $\\frac{1}{2}$.}\n\\end{ex}\n\\begin{ex}% CLO2\nTính $1+1$.\n\\choice{$1$}{\\True $2$}{$3$}{$4$}\n\\end{ex}\n\\end{document}";
+test("nested braces, solution retained, answer mapping",()=>{const p=parseTex(source,2),b=buildTex(p,"101",{},true,true,()=>0),q=parseTex(b.tex,2);assert.equal(q.blocks.length,2);assert.ok(b.tex.includes("\\loigiai"));assert.deepEqual(q.blocks.map(x=>x.correct),b.rows.map(x=>x.correct));});
+test("count and missing answer",()=>{assert.throws(()=>parseTex(source,3));const p=parseTex(source.replace(/\\True /g,""),2);assert.throws(()=>buildTex(p,"101",{}));});
+test("identical choices flagged",()=>{const p=parseTex(source.replace("{$3$}{$4$}","{$3$}{$3$}"),2);assert.ok(diagnostics(p.blocks)[0].warnings.some(x=>x.includes("giống")));});

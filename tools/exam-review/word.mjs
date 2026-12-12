@@ -1,0 +1,6 @@
+import {readDocx,generateDocxBlob} from "../exam-shuffler/js/docx/docxReader.js";
+import {loadDocument,getDocumentBody,writeRawDocument} from "../exam-shuffler/js/docx/docxWriter.js";
+import {formatQuestionProfiles} from "../exam-shuffler/js/docx/wordPresentation.js?v=12.12.2";
+const W="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const txt=n=>[...n.getElementsByTagNameNS(W,"t")].map(x=>x.textContent).join("");
+export async function normalizeWord(file,count){const z=await readDocx(file),d=await loadDocument(z),body=getDocumentBody(d),nodes=[...body.children],starts=[];nodes.forEach((p,i)=>{if(p.localName==="p"&&/^\s*(?:Câu|Question)\s*\d+\s*[. :)]/i.test(txt(p)))starts.push(i);});if(starts.length!==count)throw Error("Không xác định chắc đoạn câu hỏi trong Word; dùng Trộn đề để chuẩn hóa với bộ đọc đầy đủ.");const questions=starts.map((start,i)=>{let end=starts[i+1];if(end===undefined){const last=nodes.slice(start).findIndex(n=>n.localName==="p"&&/^\s*D\s*[.):]/.test(txt(n)));if(last<0)throw Error("Không tìm được phương án D cuối; không thay đổi Word.");end=start+last+1;}return {nodes:nodes.slice(start,end),trailing:[]};});formatQuestionProfiles({questions},"standard");writeRawDocument(z,d);return generateDocxBlob(z);}

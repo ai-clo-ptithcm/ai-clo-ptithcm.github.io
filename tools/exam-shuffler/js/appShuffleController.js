@@ -3,6 +3,7 @@
    Exam Shuffler v2.11
 ===================================================== */
 
+import { prepareWordInput } from "./docx/wordInput.mjs";
 import { analyzeExamSource, processExamShuffling } from "./appShuffle.js?v=12.12.2";
 import { exportZip } from "./zip/zipExporter.js";
 import { renderAnalysisPreview, collectManualOverrides } from "./preview/examPreview.js?v=12.10.2";
@@ -115,17 +116,32 @@ function applyBMMetadata(metadata = {}) {
     }
 }
 
-function handleFile(file) {
+let fileEpoch=0;
+async function handleFile(file) {
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".docx")) {
-        alert("Vui lòng chọn file DOCX.");
-        return;
+    const epoch=++fileEpoch;
+    selectedFile=null;
+    if(fileInfo)fileInfo.classList.add("hidden");
+    invalidateAnalysis("Đang kiểm tra định dạng file Word.");
+    const notice=document.getElementById("wordInputNotice");
+    if(notice)notice.textContent="Đang kiểm tra cấu trúc tài liệu...";
+    try{
+        const normalized=await prepareWordInput(file);
+        if(epoch!==fileEpoch)return;
+        selectedFile=normalized;
+        if(fileName)fileName.textContent=file.name+(normalized!==file?" (nhận diện DOCX)":"");
+        if(fileInfo)fileInfo.classList.remove("hidden");
+        if(notice)notice.textContent=normalized!==file?"File mang đuôi DOC nhưng có cấu trúc DOCX; hệ thống sẽ kiểm tra nội dung theo DOCX.":"Đã nhận file DOCX.";
+        invalidateAnalysis("Đã chọn file. Nhập số câu rồi bấm “Kiểm tra định dạng”.");
+        log("Đã chọn file: "+file.name);
+    }catch(error){
+        if(epoch!==fileEpoch)return;
+        selectedFile=null;
+        if(fileInput)fileInput.value="";
+        if(notice)notice.textContent=error.message;
+        invalidateAnalysis("Chưa có file Word hợp lệ. Xem hướng dẫn bên trên.");
+        log("Không thể nạp file: "+error.message);
     }
-    selectedFile = file;
-    if (fileName) fileName.textContent = file.name;
-    if (fileInfo) fileInfo.classList.remove("hidden");
-    invalidateAnalysis("Đã chọn file. Nhập số câu rồi bấm “Kiểm tra định dạng”.");
-    log(`Đã chọn file: ${file.name}`);
 }
 
 async function tryAutoReadBMMetadata(expectedQuestionCount) {

@@ -24,21 +24,22 @@
 <span class="public-subpage-kicker">AI-CLO PTITHCM</span>
 <div class="exam-tool-icon" aria-hidden="true"><i class="fa-solid fa-shuffle"></i></div>
 <h1 class="public-subpage-title">Trộn đề thi Word</h1>
-<p class="public-subpage-lead">Tạo nhiều mã đề từ một đề gốc DOCX, giữ cấu trúc Word, hình ảnh và công thức.</p>
+<p class="public-subpage-lead">Tạo nhiều mã đề từ đề Word, giữ cấu trúc, hình ảnh và công thức.</p>
 </section>
 
 <div class="bg-white rounded-2xl shadow-xl p-4 md:p-6 space-y-6">
 <section>
-  <h2 class="font-semibold mb-3">1. Chọn đề gốc (.docx) & quy tắc định dạng</h2>
+  <h2 class="font-semibold mb-3">1. Chọn đề gốc (.doc / .docx) & quy tắc định dạng</h2>
+  <div class="flex flex-wrap gap-3 mb-4"><a class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold" href="../tex-shuffler/"><i class="fa-solid fa-file-code"></i> Trộn file TeX →</a><a class="inline-flex items-center px-4 py-2.5 rounded-lg border text-slate-700" href="../exam-review/">AI – Phản biện đề thi</a></div>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
     <div class="flex flex-col justify-between">
       <label id="dropZone" class="flex flex-col items-center justify-center w-full h-full min-h-[220px] border-2 border-dashed rounded-xl cursor-pointer bg-slate-50 hover:bg-slate-100 transition-colors p-4">
         <i class="fa-solid fa-cloud-arrow-up text-4xl text-slate-400 mb-3"></i>
-        <p class="font-medium text-slate-700 text-center">Chọn hoặc kéo thả file DOCX</p>
+        <p class="font-medium text-slate-700 text-center">Chọn hoặc kéo thả file DOC / DOCX</p>
         <p class="text-sm text-slate-400 text-center mt-1">Đáp án đúng có thể gạch chân, tô đỏ hoặc in đậm phần nội dung</p>
-        <input id="docxFile" type="file" accept=".docx" hidden>
+        <input id="docxFile" type="file" accept=".doc,.docx" hidden>
       </label>
-      <div id="fileInfo" class="hidden mt-3 text-emerald-600 font-medium"><i class="fa-solid fa-circle-check"></i> <span id="fileName"></span></div>
+      <p id="wordInputNotice" class="text-sm text-slate-600 mt-2" role="status" aria-live="polite">DOCX được xử lý trực tiếp. File DOC nhị phân cần Save As DOCX trên máy trước khi trộn, để hạn chế mất công thức và hình ảnh.</p><div id="fileInfo" class="hidden mt-3 text-emerald-600 font-medium"><i class="fa-solid fa-circle-check"></i> <span id="fileName"></span></div>
     </div>
 
     <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-4">
@@ -143,6 +144,6 @@
 <footer data-public-footer></footer>
 </div>
 <script src="js/libs/jszip.min.js"></script>
-<script type="module" src="js/appShuffleController.js?v=12.12.2"></script>
+<script type="module" src="js/appShuffleController.js?v=12.12.3"></script>
 </body>
 </html>
