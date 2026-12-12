@@ -1,0 +1,7 @@
+# AI – Số hóa biểu mẫu (bản thử nghiệm R1)
+- Nhập PDF nhiều trang và ảnh trình duyệt giải mã được, tối đa 100 trang/phiên, 100 MB/file; dữ liệu phiên chỉ trong RAM.
+- Gemini đề xuất cấu trúc và đọc từng trang, hỗ trợ OCR, ô vuông, ô tròn, hỗn hợp. Không yêu cầu mẫu cố định. Chưa có OpenCV/OMR cục bộ, tự phân cụm nhiều mẫu, Word/TIFF/HEIC độc lập hoặc lưu phiên khi tải lại trang.
+- Xác nhận cấu trúc, đối chiếu ảnh, sửa từng ô, xác nhận từng trang hoặc trang trống. File chính thức chỉ xuất khi tất cả trang/dòng xác nhận; tùy chọn số phiếu dự kiến; kiểm tra SBD trùng, mã đề, số câu, đáp án.
+- File CLO có marker AI-CLO Scan v1, header STT | SBD | Mã đề | 1 | ... | N; giữ bài bỏ trống và nhiều dấu chọn. Nạp vào File UnT/AI Scan. Excel tổng quát giữ nguyên dữ liệu dạng chuỗi.
+- Edge Function scan-to-excel cần được deploy riêng vào Supabase thử nghiệm, JWT giảng viên/admin và GEMINI_API_KEY hiện có; SCAN_GEMINI_MODEL tùy chọn. Không deploy lên dự án đang vận hành trong lần chỉnh fork này. Không lưu ảnh vào DB/storage, nhưng dữ liệu được gửi Gemini; phải có quyền xử lý và chính sách phù hợp. Rate limit RAM theo instance, không phải quota toàn hệ thống; bổ sung quota bền vững trước production.
+- Kiểm thử: node --test tools/scan-to-excel/core.test.mjs. Cần thử trên browser thật, edge auth/CORS/model/quota, PDF/ảnh mẫu đa dạng và 50 phiếu giả lập/đã ẩn danh trước khi dùng dữ liệu thật. Chưa có cam kết độ chính xác.

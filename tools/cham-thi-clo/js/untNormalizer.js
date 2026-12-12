@@ -216,6 +216,24 @@ export function normalizeUntData(data, answerData) {
     const questionCount = Number(answerData?.totalQuestion || 0);
     if (!questionCount) throw new Error("Không xác định được số câu từ file đáp án.");
 
+    // Explicit export from AI Scan: do not drop students with blank or multiple answers.
+    if (String(data[0]?.[0] ?? "") === "AI-CLO Scan v1") {
+        const header=data[1]||[];
+        if(header.length!==questionCount+3||header[0]!=="STT"||header[1]!=="SBD"||header[2]!=="Mã đề"||header.slice(3).some((q,i)=>Number(q)!==i+1)) throw new Error("File AI Scan không khớp số câu của đáp án.");
+        const students=[],examCount={},seen=new Set();
+        for(let r=2;r<data.length;r++){
+            const row=data[r]||[];
+            if(!row.some(v=>String(v??"").trim()))continue;
+            const rawSbd=String(row[1]??"").trim(),sbd=normalizeSbd(rawSbd),examCode=normalizeExamCode(row[2]);
+            if(!sbd||!/^\d{1,12}$/.test(rawSbd)||!examCode||! /^[A-Za-z0-9_-]{1,20}$/.test(examCode)||seen.has(sbd))throw new Error("File AI Scan: SBD/mã đề không hợp lệ hoặc trùng ở dòng "+(r+1));
+            const answers=Array.from({length:questionCount},(_,i)=>String(row[i+3]??"").trim().toUpperCase());
+            if(answers.some(a=>! /^[ABCD]{0,4}$/.test(a)||new Set(a).size!==a.length))throw new Error("File AI Scan có đáp án chưa xác nhận tại dòng "+(r+1));
+            seen.add(sbd);students.push({sourceRow:r,excelRow:r+1,sbd,rawSbd,examCode,originalExamCode:examCode,answers});
+            examCount[examCode]=(examCount[examCode]||0)+1;
+        }
+        if(!students.length)throw new Error("File AI Scan không có bài làm.");
+        return {totalStudent:students.length,questionCount,examCount,students,structure:{headerRow:1,firstStudentRow:2,sbdCol:1,examCol:2,questionCols:Array.from({length:questionCount},(_,i)=>i+3),mode:"ai-scan"}};
+    }
     const validExamCodes = new Set(Object.keys(answerData?.exams || {}).map(normalizeExamCode));
     const header = findHeader(data, questionCount);
     const structure = header
