@@ -72,11 +72,9 @@ function normalizeAnswerFormatting(node) {
     for (let i = 0; i < nested.length; i++) runs.push(nested[i]);
 
     for (const run of runs) {
-        ["b", "bCs", "i", "iCs", "u", "color", "rStyle"].forEach(name => removeDescendants(run, name));
+        ["b", "bCs", "u", "color", "rStyle"].forEach(name => removeDescendants(run, name));
         ensureRunProperty(run, "b", "0");
         ensureRunProperty(run, "bCs", "0");
-        ensureRunProperty(run, "i", "0");
-        ensureRunProperty(run, "iCs", "0");
         ensureRunProperty(run, "u", "none");
         ensureRunProperty(run, "color", "auto");
     }
@@ -124,7 +122,7 @@ function createTabStop(doc, position) {
     return tab;
 }
 
-function applyStandardAnswerLayout(paragraph, slotCount) {
+function applyStandardAnswerLayout(paragraph, slotCount, width=9600) {
     if (!paragraph || !paragraph.ownerDocument) return;
     const doc = paragraph.ownerDocument;
     const pPr = ensureParagraphProperties(paragraph);
@@ -136,13 +134,13 @@ function applyStandardAnswerLayout(paragraph, slotCount) {
     removeDirectChildren(pPr, "pStyle");
 
     const ind = doc.createElementNS(W_NAMESPACE, "w:ind");
-    ind.setAttributeNS(W_NAMESPACE, "w:left", String(ANSWER_LEFT_INDENT));
-    ind.setAttributeNS(W_NAMESPACE, "w:firstLine", "0");
+    ind.setAttributeNS(W_NAMESPACE, "w:left", String(ANSWER_LEFT_INDENT + (slotCount===1?300:0)));
+    ind.setAttributeNS(W_NAMESPACE, slotCount===1?"w:hanging":"w:firstLine", slotCount===1?"300":"0");
     pPr.appendChild(ind);
 
     let positions = [];
-    if (slotCount === 2) positions = TWO_COLUMN_TAB_POSITIONS;
-    else if (slotCount >= 4) positions = FOUR_COLUMN_TAB_POSITIONS;
+    const usable=Math.max(1000,width-ANSWER_LEFT_INDENT);
+    if(slotCount===2||slotCount===4) positions=Array.from({length:slotCount-1},(_,i)=>Math.floor(ANSWER_LEFT_INDENT+usable*(i+1)/slotCount));
     if (positions.length > 0) {
         const tabs = doc.createElementNS(W_NAMESPACE, "w:tabs");
         positions.forEach(position => tabs.appendChild(createTabStop(doc, position)));
@@ -190,12 +188,18 @@ function estimateChoiceWidth(choice) {
     return units;
 }
 
-function chooseAutoLayout(choices) {
+function chooseAutoLayout(choices, width=9600, mode="auto", targetFont=null) {
     if (!Array.isArray(choices) || choices.length !== 4) return 1;
-    if (choices.some(choice => containsComplexGraphic(choice.nodes) || hasExplicitBreak(choice.nodes))) return 1;
+    if (mode==="4" || choices.some(choice => containsComplexGraphic(choice.nodes) || hasExplicitBreak(choice.nodes))) return 1;
+    const mathNames=new Set(["f","rad","m","nary","limlow","limupp","eqarr","d"]);
+    const complexMath=node=>node?.nodeType===1&&((node.namespaceURI==="http://schemas.openxmlformats.org/officeDocument/2006/math"&&mathNames.has(localNameOf(node)))||Array.from(node.childNodes||[]).some(complexMath));
+    if(choices.some(q=>(q.nodes||[]).some(complexMath)))return 1;
     const widths = choices.map(estimateChoiceWidth);
-    if (widths.every(width => width <= ONE_LINE_SLOT_UNITS)) return 4;
-    if (widths.every(width => width <= TWO_LINE_SLOT_UNITS)) return 2;
+    const scale=Math.min(1.4,Math.max(.35,(width-ANSWER_LEFT_INDENT)/9260));
+    const maxFont=Math.max(24,...choices.flatMap(q=>(q.nodes||[]).flatMap(n=>Array.from(n.getElementsByTagNameNS?.(W_NAMESPACE,"sz")||[]).map(x=>Number(x.getAttributeNS(W_NAMESPACE,"val"))||24))));
+    const fontScale=24/(targetFont||maxFont);
+    if (mode!=="2"&&widths.every(w => w <= ONE_LINE_SLOT_UNITS*scale*fontScale)) return 4;
+    if (widths.every(w => w <= TWO_LINE_SLOT_UNITS*scale*fontScale)) return 2;
     return 1;
 }
 
@@ -220,14 +224,14 @@ function appendChoiceToParagraph(paragraph, choice) {
     }
 }
 
-function buildAutoAnswerRows(question, choices) {
+function buildAutoAnswerRows(question, choices, width, mode, targetFont) {
     const template = findAnswerTemplate(question, choices);
     if (!template) return [];
-    const slotCount = chooseAutoLayout(choices);
+    const slotCount = chooseAutoLayout(choices,width,mode,targetFont);
     const rows = [];
     for (let start = 0; start < choices.length; start += slotCount) {
         const paragraph = template.cloneNode(true);
-        applyStandardAnswerLayout(paragraph, slotCount);
+        applyStandardAnswerLayout(paragraph, slotCount, width);
         const rowChoices = choices.slice(start, start + slotCount);
         rowChoices.forEach((choice, index) => {
             appendChoiceToParagraph(paragraph, choice);
@@ -238,7 +242,7 @@ function buildAutoAnswerRows(question, choices) {
     return rows;
 }
 
-function buildRowsPreservingSpecialContent(question, choices) {
+function buildRowsPreservingSpecialContent(question, choices, width) {
     const rows = [];
     let cursor = 0;
     const layoutRows = Array.isArray(question.layoutRows) ? question.layoutRows : [];
@@ -250,7 +254,7 @@ function buildRowsPreservingSpecialContent(question, choices) {
         if (!row.template || typeof row.template.cloneNode !== "function") continue;
         const paragraph = row.template.cloneNode(true);
         const slotCount = Math.max(1, Number(row.slotCount) || (row.choiceIndexes?.length ?? 1));
-        applyStandardAnswerLayout(paragraph, slotCount);
+        applyStandardAnswerLayout(paragraph, slotCount, width);
         for (let slot = 0; slot < slotCount; slot++) {
             const choice = choices[cursor++];
             if (!choice) break;
@@ -262,17 +266,17 @@ function buildRowsPreservingSpecialContent(question, choices) {
     return rows;
 }
 
-function buildAnswerRows(question, choices) {
+function buildAnswerRows(question, choices, width, mode, targetFont) {
     const layoutRows = Array.isArray(question.layoutRows) ? question.layoutRows : [];
     const hasPassthrough = layoutRows.some(row => row?.passthrough);
     let rows = hasPassthrough
-        ? buildRowsPreservingSpecialContent(question, choices)
-        : buildAutoAnswerRows(question, choices);
-    if (rows.length === 0 && choices.length === 4) rows = buildAutoAnswerRows(question, choices);
+        ? buildRowsPreservingSpecialContent(question, choices, width)
+        : buildAutoAnswerRows(question, choices, width, mode, targetFont);
+    if (rows.length === 0 && choices.length === 4) rows = buildAutoAnswerRows(question, choices, width, mode, targetFont);
     return rows;
 }
 
-export function shuffleChoices(question) {
+export function shuffleChoices(question, width=9600, mode="auto", targetFont=null) {
     if (!question || !Array.isArray(question.choices)) return question;
     if (question.choices.length !== 4) {
         throw new Error(`Question ${question.number || "unknown"}: cần đúng 4 phương án A/B/C/D, nhưng phát hiện ${question.choices.length}.`);
@@ -298,7 +302,15 @@ export function shuffleChoices(question) {
 
     newQuestion.correct = correctChoices[0].label;
     newQuestion.choices = shuffledChoices;
-    const answerRows = buildAnswerRows(newQuestion, shuffledChoices);
+    const answerRows = buildAnswerRows(newQuestion, shuffledChoices, width, mode, targetFont);
+    const group=[...(question.stem||[]),...answerRows];
+    // Keep short question blocks together; very long blocks may still span pages.
+    const paragraphs=group.filter(n=>n?.namespaceURI===W_NAMESPACE&&n.localName==="p");
+    if(group.length<=8)for(let i=0;i<paragraphs.length;i++){
+        const p=paragraphs[i],pr=ensureParagraphProperties(p),doc=p.ownerDocument;
+        removeDirectChildren(pr,"keepNext");
+        if(i<paragraphs.length-1)pr.appendChild(doc.createElementNS(W_NAMESPACE,"w:keepNext"));
+    }
     newQuestion.nodes = [
         ...(Array.isArray(question.stem) ? question.stem : []),
         ...answerRows,
@@ -307,7 +319,7 @@ export function shuffleChoices(question) {
     return newQuestion;
 }
 
-export function shuffleAllChoices(questions) {
+export function shuffleAllChoices(questions,width=9600,mode="auto",targetFont=null) {
     if (!Array.isArray(questions)) throw new TypeError("questions phải là Array.");
-    return questions.map(shuffleChoices);
+    return questions.map(q=>shuffleChoices(q,width,mode,targetFont));
 }

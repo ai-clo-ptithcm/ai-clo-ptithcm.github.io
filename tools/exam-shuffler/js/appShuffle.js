@@ -5,17 +5,19 @@
 
 import { readDocx } from "./docx/docxReader.js";
 import { loadDocument, getDocumentBody, updateDocumentBody, writeRawDocument } from "./docx/docxWriter.js";
-import { splitQuestions } from "./docx/questionSplitter.js";
-import { analyzeQuestions } from "./docx/answerExtractor.js";
+import { splitQuestions } from "./docx/questionSplitter.js?v=12.12.1";
+import { sumPoints, pointText } from "./docx/cloMetadata.js?v=12.10.2";
+import { analyzeQuestions } from "./docx/answerExtractor.js?v=12.12.1";
 import { createNumberingResolver } from "./docx/numberingResolver.js";
 import { shuffleQuestions } from "./shuffle/questionShuffle.js";
-import { shuffleAllChoices } from "./shuffle/choiceShuffle.js";
+import { shuffleAllChoices } from "./shuffle/choiceShuffle.js?v=12.12.2";
 import { renumberAllQuestions } from "./shuffle/questionRenumber.js";
 import { buildExamSet } from "./shuffle/examBuilder.js";
 import { validateExamSet } from "./utils/validator.js";
 import { applyExamCodeToExam, updateExamCodeInZipParts } from "./docx/examCodeWriter.js";
-import { exportAnswerExcel } from "./excel/excelExporter.js";
-import { formatExamDocument } from "./docx/docxFormatter.js";
+import { exportAnswerExcel } from "./excel/excelExporter.js?v=12.10.3";
+import { formatExamDocument } from "./docx/docxFormatter.js?v=12.10.3";
+import { applyPaperSize, formatQuestionProfiles, prepareQuestionProfiles, normalizeWordProfile, getWordProfile } from "./docx/wordPresentation.js?v=12.12.2";
 import { applyPageFooter } from "./docx/pageFooterWriter.js?v=12.6.62";
 
 function cloneNode(node) {
@@ -72,7 +74,7 @@ async function parseSource(fileInput, expectedQuestionCount) {
     const xmlDoc = await loadDocument(zip);
     const numberingResolver = await createNumberingResolver(zip);
     const bodyNode = getDocumentBody(xmlDoc);
-    const splitResult = splitQuestions(bodyNode, count);
+    const splitResult = splitQuestions(bodyNode, count, numberingResolver);
     const header = splitResult.headerNodes ?? [];
     const questionBlocks = splitResult.questionBlocks ?? [];
     const footer = splitResult.footerNodes ?? [];
@@ -124,6 +126,8 @@ export async function analyzeExamSource(fileInput, expectedQuestionCount) {
         stemText: q.stemText || "",
         clo: q.clo || "",
         correct: q.correct || "",
+        points: q.points || null,
+        cloWarnings: q.cloWarnings || [],
         correctCount: (q.choices || []).filter(c => c.correct).length,
         choicesFromNumbering: Boolean(q.choicesFromNumbering),
         choices: (q.choices || []).map(c => ({
@@ -143,9 +147,12 @@ export async function analyzeExamSource(fileInput, expectedQuestionCount) {
             footerNodes: parsed.footer.length,
             cloCounts: cloCounts(parsed.rawQuestions),
             numberingChoiceQuestions: parsed.rawQuestions.filter(q => q.choicesFromNumbering).length,
+            weightedQuestions: parsed.rawQuestions.filter(q => q.points).length,
+            totalExplicitPoints: pointText(sumPoints(parsed.rawQuestions.map(q=>q.points))),
+            cloWarnings: parsed.rawQuestions.filter(q=>q.cloWarnings?.length).length,
             missingClo: parsed.rawQuestions.filter(q => !q.clo).length,
             missingCorrect: parsed.rawQuestions.filter(q => (q.choices || []).filter(c => c.correct).length !== 1).length,
-            badChoiceCount: parsed.rawQuestions.filter(q => (q.choices || []).length !== 4).length
+            badChoiceCount: parsed.rawQuestions.filter(q => (q.choices || []).length !== 4 || new Set(q.choices.map(c=>c.label)).size !== 4 || q.choices.some(c=>! /^[A-D]$/.test(c.label))).length
         }
     };
 }
@@ -181,22 +188,35 @@ export async function processExamShuffling(
     onProgress(5, "Đang đọc và phân tích file Word...");
     const parsed = await parseSource(fileInput, expectedQuestionCount);
     const { zip, xmlDoc, splitResult, header, footer } = parsed;
+    const wordProfile=normalizeWordProfile(options.wordProfile);
+    const paperSize=options.paperSize==="a4"?"a4":"original";
+    applyPaperSize(xmlDoc,paperSize);
 
     onProgress(28, "Đang áp dụng các chỉnh sửa đáp án/CLO từ màn hình kiểm tra...");
     const rawQuestions = applyManualOverrides(parsed.rawQuestions, options.manualOverrides || []);
     const malformed = rawQuestions
-        .map((q, index) => ({ number: index + 1, choices: q.choices.length, correct: q.choices.filter(c => c.correct).length }))
-        .filter(row => row.choices !== 4 || row.correct !== 1);
+        .map((q, index) => ({ number: index + 1, choices: q.choices.length, distinct: new Set(q.choices.map(c=>c.label)).size, valid: q.choices.every(c=>/^[A-D]$/.test(c.label)), correct: q.choices.filter(c => c.correct).length }))
+        .filter(row => row.choices !== 4 || row.distinct !== 4 || !row.valid || row.correct !== 1);
     if (malformed.length > 0) {
         const sample = malformed.slice(0, 8).map(row => `Câu ${row.number}: ${row.choices} phương án, ${row.correct} đáp án đúng`).join("; ");
         throw new Error(`Đề chưa đạt kiểm tra trước khi trộn. ${sample}`);
     }
 
     onProgress(42, `Đã xác nhận ${expectedQuestionCount} câu. Đang tạo ${examCodes.length} mã đề...`);
+    const w="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const attr=(n,k,d)=>{const raw=n?.getAttributeNS(w,k);return raw!=null&&raw!==""&&Number.isFinite(Number(raw))?Number(raw):d;};
+    const widths=Array.from(xmlDoc.getElementsByTagNameNS(w,"sectPr")).map(s=>{
+        const sz=s.getElementsByTagNameNS(w,"pgSz")[0],m=s.getElementsByTagNameNS(w,"pgMar")[0],cols=s.getElementsByTagNameNS(w,"cols")[0];
+        const total=attr(sz,"w",11907)-attr(m,"left",1134)-attr(m,"right",1134)-attr(m,"gutter",0);
+        const n=Math.max(1,attr(cols,"num",1));const explicit=Array.from(cols?.getElementsByTagNameNS(w,"col")||[]).map(c=>attr(c,"w",total));
+        return Math.max(1000,explicit.length?Math.min(...explicit):(total-(n-1)*attr(cols,"space",720))/n);
+    });
+    const answerWidth=widths.length?Math.min(...widths):9600;
     const questionSets = examCodes.map(() => {
         let processed = cloneQuestions(rawQuestions);
         if (options.shuffleQuestions !== false) processed = shuffleQuestions(processed);
-        if (options.shuffleChoices !== false) processed = shuffleAllChoices(processed);
+        if (options.shuffleChoices !== false) processed=prepareQuestionProfiles(processed,wordProfile);
+        if (options.shuffleChoices !== false) processed = shuffleAllChoices(processed,answerWidth,options.answerLayout||"auto",getWordProfile(wordProfile)?.font||null);
         return renumberAllQuestions(processed);
     });
 
@@ -210,6 +230,8 @@ export async function processExamShuffling(
         throw new Error(`Kiểm tra tính toàn vẹn thất bại. ${summary}`);
     }
 
+    // Format only after answer mapping and validation; preserve independent exam content.
+    exams.forEach(exam=>formatQuestionProfiles(exam,wordProfile));
     const exportResults = [];
     for (let index = 0; index < exams.length; index++) {
         const exam = exams[index];
@@ -229,6 +251,7 @@ export async function processExamShuffling(
         excelBlob,
         diagnostics: {
             expectedQuestionCount,
+            wordProfile, paperSize,
             detectedQuestionStarts: splitResult.detectedQuestionStarts,
             selectedSourceNumbers: splitResult.selectedSourceNumbers || [],
             headerNodes: header.length,

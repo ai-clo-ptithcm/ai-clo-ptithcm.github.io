@@ -3,9 +3,9 @@
    Exam Shuffler v2.11
 ===================================================== */
 
-import { analyzeExamSource, processExamShuffling } from "./appShuffle.js?v=12.6.62";
+import { analyzeExamSource, processExamShuffling } from "./appShuffle.js?v=12.12.2";
 import { exportZip } from "./zip/zipExporter.js";
-import { renderAnalysisPreview, collectManualOverrides } from "./preview/examPreview.js";
+import { renderAnalysisPreview, collectManualOverrides } from "./preview/examPreview.js?v=12.10.2";
 import { inferMetadataFromFile } from "./docx/metadataExtractor.js";
 import { exportBMForms } from "./export/bmFormsExporter.js?v=12.6.63";
 
@@ -144,6 +144,8 @@ async function tryAutoReadBMMetadata(expectedQuestionCount) {
 async function runFormatCheck() {
     if (!selectedFile) throw new Error("Vui lòng chọn file Word đề thi gốc.");
     const expectedQuestionCount = getExpectedQuestionCount();
+    const checkedFile = selectedFile;
+    invalidateAnalysis("Đang kiểm tra định dạng.");
     if (checkFormatBtn) {
         checkFormatBtn.disabled = true;
         checkFormatBtn.classList.add("opacity-60", "cursor-not-allowed");
@@ -151,7 +153,9 @@ async function runFormatCheck() {
     setProgress(5, "Đang phân tích định dạng đề...");
 
     try {
-        const analysis = await analyzeExamSource(selectedFile, expectedQuestionCount);
+        const analysis = await analyzeExamSource(checkedFile, expectedQuestionCount);
+        if (selectedFile !== checkedFile || Number(questionCountInput?.value) !== expectedQuestionCount) return;
+        for (const q of analysis.questions || []) if (q.correctCount !== 1) q.correct = "";
         lastAnalysis = analysis;
         lastAnalysisCount = expectedQuestionCount;
         const d = analysis.diagnostics;
@@ -161,6 +165,8 @@ async function runFormatCheck() {
                 ${d.badChoiceCount ? `❌ Có <b>${d.badChoiceCount}</b> câu không đủ 4 phương án.<br>` : "✅ Mỗi câu có 4 phương án A/B/C/D.<br>"}
                 ${d.missingCorrect ? `⚠️ Có <b>${d.missingCorrect}</b> câu chưa xác định đúng 1 đáp án — chọn lại ở bên dưới.<br>` : "✅ Đã nhận diện đáp án đúng cho mọi câu.<br>"}
                 ${d.missingClo ? `ℹ️ Có <b>${d.missingClo}</b> câu chưa có CLO — CLO không bắt buộc.<br>` : "✅ Đã nhận diện CLO cho mọi câu.<br>"}
+                ${d.weightedQuestions ? `ℹ️ ${d.weightedQuestions}/${expectedQuestionCount} câu ghi điểm; ${d.totalExplicitPoints ? "tổng "+d.totalExplicitPoints+" điểm." : "thiếu dữ liệu điểm."}<br>` : ""}
+                ${d.cloWarnings ? `⚠️ ${d.cloWarnings} câu có CLO/điểm cần xác nhận.<br>` : ""}
                 ℹ️ Phát hiện ${d.detectedQuestionStarts} mốc giống đầu câu trong toàn tài liệu.
             `;
         }
@@ -217,6 +223,7 @@ if (checkFormatBtn) {
 if (processBtn) {
     processBtn.addEventListener("click", async () => {
         if (!selectedFile) { alert("Vui lòng chọn file Word đề thi gốc."); return; }
+        if (checkFormatBtn?.disabled) { alert("Đang kiểm tra định dạng, vui lòng kiểm tra lại sau khi hoàn tất."); return; }
         processBtn.disabled = true;
         processBtn.classList.add("opacity-60", "cursor-not-allowed");
         setProgress(0, "Bắt đầu kiểm tra đề...");
@@ -229,10 +236,14 @@ if (processBtn) {
             const manualOverrides = collectManualOverrides(analysisPreview);
             validateOverrides(manualOverrides, expectedQuestionCount);
             if (includeBMForms?.checked) {
+                const q=lastAnalysis.questions||[];
+                const weighted=q.filter(x=>x.points);
+                if(q.some(x=>x.cloWarnings?.some(w=>/trọng số|điểm|phần trăm/i.test(w)))) throw new Error("Cần sửa trọng số điểm không rõ ràng trong đề gốc trước khi xuất BM06/BM08.");
+                if(weighted.length && (weighted.length!==q.length || weighted.some(x=>BigInt(x.points.numerator)*BigInt(q.length)!==10n*BigInt(x.points.denominator)))) throw new Error("BM06/BM08 hiện chỉ hỗ trợ điểm bằng nhau trên thang 10. Bỏ chọn BM để xuất Word/Excel có ghi trọng số gốc, hoặc sửa đề.");
                 const missingClo = manualOverrides.map((item, index) => item?.clo ? null : index + 1).filter(Boolean);
                 if (missingClo.length) throw new Error(`Muốn xuất BM08, cần nhập CLO cho câu: ${missingClo.slice(0, 12).join(", ")}${missingClo.length > 12 ? "..." : ""}.`);
             }
-            const badChoices = (lastAnalysis.questions || []).filter(q => (q.choices || []).length !== 4);
+            const badChoices = (lastAnalysis.questions || []).filter(q => { const labels = (q.choices || []).map(c => c.label); return labels.length !== 4 || new Set(labels).size !== 4 || labels.some(x => !/^[A-D]$/.test(x)); });
             if (badChoices.length) throw new Error(`Có ${badChoices.length} câu không đủ 4 phương án A/B/C/D. Cần sửa file Word trước khi trộn.`);
 
             log("====================================");
@@ -242,7 +253,7 @@ if (processBtn) {
             const { exams, docxFiles, excelBlob, diagnostics } = await processExamShuffling(
                 selectedFile,
                 examCodes,
-                { shuffleQuestions: true, shuffleChoices: true, expectedQuestionCount, manualOverrides },
+                { shuffleQuestions: true, shuffleChoices: true, expectedQuestionCount, manualOverrides, answerLayout: document.getElementById("answerLayout")?.value || "auto", wordProfile: document.getElementById("wordProfile")?.value || "standard", paperSize: document.getElementById("paperSize")?.value || "original" },
                 (percent, message) => { setProgress(percent, message); log(message); }
             );
 
@@ -264,6 +275,7 @@ if (processBtn) {
                     ✅ Excel chuẩn 4 sheet: Đáp án, Đáp án ngang, Phân bố CLO, Đối chiếu đề.<br>
                     ✅ Phân bố CLO giữ kiểu liệt kê số câu theo từng mã đề; ${cloText}.<br>
                     ${docs.length ? "✅ Đã xuất BM06 và BM08 có đáp án/phân bố CLO theo từng mã đề.<br>" : ""}
+                    ✅ Định dạng Word: ${({original:"Theo đề gốc",standard:"Chuẩn hóa",compact:"Tiết kiệm giấy"})[diagnostics.wordProfile] || "Chuẩn hóa"}; ${diagnostics.paperSize==="a4"?"A4":"khổ giấy gốc"}.<br>
                     ✅ Mã đề được cập nhật; footer Đề xxx - Trang x/x dùng trường số trang tự động.
                 `;
             }

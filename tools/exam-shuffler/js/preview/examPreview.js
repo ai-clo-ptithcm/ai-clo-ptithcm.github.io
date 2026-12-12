@@ -5,6 +5,8 @@
    - CLO là tùy chọn, không bắt buộc.
 ===================================================== */
 
+import {pointText} from "../docx/cloMetadata.js?v=12.10.2";
+
 const LABELS = ["A", "B", "C", "D"];
 
 function el(tag, className = "", text = "") {
@@ -73,6 +75,8 @@ function renderSummary(container, analysis) {
         }
     }
     container.appendChild(cloBar);
+    const d=analysis.diagnostics||{};
+    if(d.weightedQuestions) container.appendChild(el("p","mb-3 text-sm text-indigo-800",`Điểm ghi rõ: ${d.weightedQuestions}/${questions.length} câu. ${d.totalExplicitPoints ? "Tổng chính xác: "+d.totalExplicitPoints+" điểm." : "Chưa đủ trọng số để tính tổng."}`));
 }
 
 function renderQuestionCard(container, q, index) {
@@ -117,6 +121,8 @@ function renderQuestionCard(container, q, index) {
     const warnings = [];
     if ((q.choices || []).length !== 4) warnings.push(`Phát hiện ${(q.choices || []).length} phương án, cần đúng 4.`);
     if (!LABELS.includes(detected)) warnings.push("Chưa xác định đáp án đúng — hãy chọn A/B/C/D ở trên.");
+    if(q.points) warnings.push("Điểm gốc: "+pointText(q.points));
+    for(const message of q.cloWarnings||[]) warnings.push(message);
     if (!q.clo) warnings.push("Chưa có CLO — có thể để trống hoặc nhập tại đây.");
     if (q.originalNumber && q.originalNumber !== index + 1) warnings.push(`Nhãn câu gốc là ${q.originalNumber}; khi xuất sẽ đánh lại thành ${index + 1}.`);
 

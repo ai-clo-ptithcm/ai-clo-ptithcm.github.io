@@ -6,6 +6,8 @@
    - Nếu file chứa nhiều đề nối tiếp, chọn khối hợp lệ bắt đầu từ Câu 1.
 ===================================================== */
 
+import { normalizeSourceBody } from "./normalizeSource.js?v=12.12.1";
+
 const W_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const ELEMENT_NODE = typeof Node !== "undefined" ? Node.ELEMENT_NODE : 1;
 
@@ -161,15 +163,37 @@ function choiceLabelsInText(text) {
     return labels;
 }
 
-function findLastQuestionEnd(nodes, startIndex) {
+function findLastQuestionEnd(nodes, startIndex, numberingResolver) {
+    // Prefer an explicit end-of-exam marker to keep continuation text
+    // attached to the final option; also works for numbered A-D lists.
+    for(let i=startIndex+1;i<nodes.length;i++){
+        const t=getParagraphText(nodes[i]).trim();
+        if(/^[.\s…–—-]*HẾT[.\s…–—-]*$/iu.test(t) ||
+           /^(?:Ghi chú|Lưu ý)\s*:/iu.test(t)) return i;
+    }
     const seen = new Set();
+    let numberedCount=0, numberedKey="";
     for (let i = startIndex; i < nodes.length; i++) {
         const node = nodes[i];
         if (isSectPr(node)) continue;
         if (!node || node.nodeType !== ELEMENT_NODE) continue;
 
         choiceLabelsInText(getParagraphText(node)).forEach(label => seen.add(label));
-        if (seen.has("A") && seen.has("B") && seen.has("C") && seen.has("D")) return i + 1;
+        const info=numberingResolver?.resolve(node);
+        if(info?.isLetter && getParagraphText(node)){
+            if(info.key!==numberedKey){numberedKey=info.key;numberedCount=Number(info.start)||1;}
+            else numberedCount++;
+            if(numberedCount>=1&&numberedCount<=4)seen.add("ABCD"[numberedCount-1]);
+        }
+        if (seen.has("A") && seen.has("B") && seen.has("C") && seen.has("D")) {
+            let end=i+1;
+            while(end<nodes.length){
+                const p=nodes[end],t=getParagraphText(p).trim(),ind=p?.getElementsByTagNameNS?.("http://schemas.openxmlformats.org/wordprocessingml/2006/main","ind")?.[0];
+                const left=Number(ind?.getAttribute("w:left")||ind?.getAttribute("w:start")||0);
+                if(left>=360&&/^\p{Ll}/u.test(t))end++;else break;
+            }
+            return end;
+        }
     }
     return nodes.length;
 }
@@ -193,11 +217,12 @@ function findHeaderStart(nodes, firstStart, candidates) {
     return 0;
 }
 
-export function splitQuestions(bodyNode, expectedQuestionCount = null) {
+export function splitQuestions(bodyNode, expectedQuestionCount = null, numberingResolver = null) {
     if (!bodyNode || typeof bodyNode.childNodes === "undefined") {
         return { headerNodes: [], questionBlocks: [], footerNodes: [], totalNodes: 0, detectedQuestionStarts: 0 };
     }
 
+    normalizeSourceBody(bodyNode);
     const nodes = Array.from(bodyNode.childNodes);
     const candidates = [];
 
@@ -239,7 +264,7 @@ export function splitQuestions(bodyNode, expectedQuestionCount = null) {
         if (q < selectedStarts.length - 1) {
             endIndex = selectedStarts[q + 1].nodeIndex;
         } else if (Number.isInteger(expectedQuestionCount) && expectedQuestionCount > 0) {
-            endIndex = findLastQuestionEnd(nodes, startIndex);
+            endIndex = findLastQuestionEnd(nodes, startIndex, numberingResolver);
             footerNodes = nodes.slice(endIndex).filter(node => !isSectPr(node));
         } else {
             endIndex = nodes.length;

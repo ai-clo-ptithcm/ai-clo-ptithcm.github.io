@@ -14,7 +14,7 @@ import { exportAnswers } from "./answerExporter.js";
 import { formatWorksheet } from "./formatter.js";
 import { exportCLOStatistics } from "./cloStatisticsExporter.js";
 import { exportHorizontalAnswers } from "./horizontalAnswerExporter.js";
-import { exportQuestionMapping } from "./mappingExporter.js";
+import { exportQuestionMapping } from "./mappingExporter.js?v=12.10.3";
 
 export async function buildAnswerWorkbook(exams) {
     if (!Array.isArray(exams) || exams.length === 0) {
