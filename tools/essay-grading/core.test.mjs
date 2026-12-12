@@ -1,0 +1,6 @@
+import test from "node:test";import assert from "node:assert/strict";import {parseRubric,scoreSummary,chooseBatch,validateSuggestion,officialRows,invalidate} from "./core.mjs";
+const items=parseRubric("1a\t1\tCLO1\t2\tBước giải\n1b\t1\tCLO2\t3\tKết luận");
+test("điểm đúng và không vượt max",()=>{assert.equal(scoreSummary(items,{"1a":1.25,"1b":3}).total,4.25);assert.throws(()=>scoreSummary(items,{"1a":2.01,"1b":3}));});
+test("chặn quá 2 bài và trùng",()=>{assert.throws(()=>chooseBatch(["a","b","c"],[]));assert.throws(()=>chooseBatch(["a","a"],[]));});
+test("50 bài, không xuất khi thiếu bài hoặc đổi rubric",()=>{const p=Array.from({length:50},(_,i)=>({id:String(i),code:String(i+1).padStart(3,"0"),groupApproved:true,approved:true,version:1,scores:{"1a":1.25,"1b":3},pages:[{}]}));assert.equal(officialRows(p,items,1,50).rows.length,50);assert.throws(()=>officialRows(p,items,2,50));assert.throws(()=>officialRows(p,items,1,49));invalidate(p[0]);assert.throws(()=>officialRows(p,items,1,50));});
+test("AI không rõ không được cho điểm, điểm vượt max bị từ chối",()=>{const r={criteria:[{id:"1a",score:null,unclear:true,reason:"mờ",pages:[1]},{id:"1b",score:3,unclear:false,reason:"đúng",pages:[1]}]};assert.equal(validateSuggestion(r,items,1).length,2);r.criteria[0].score=0;assert.throws(()=>validateSuggestion(r,items,1));});
